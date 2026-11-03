@@ -1,0 +1,63 @@
+.Toastify__toast.smart-toast-custom {
+  background-color: #ffffff !important;
+  color: var(--ad-ink, #0a0a0a) !important;
+  border: 1px solid var(--ad-border, #e6e6e6) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.04), 0 16px 28px -6px rgba(0, 0, 0, 0.08) !important;
+  padding: 14px 16px !important;
+  font-family: inherit !important;
+  font-size: 13.5px !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.01em !important;
+  backdrop-filter: blur(8px);
+}
+/* 2. Nội dung text trong Toast */
+.Toastify__toast-body.smart-toast-body {
+  padding: 0 !important;
+  margin: 0 !important;
+  color: #1e1e1e !important;
+  line-height: 1.45 !important;
+}
+/* 3. Nút đóng (Close button X) */
+.Toastify__close-button {
+  color: #8c8c8c !important;
+  opacity: 0.7 !important;
+  align-self: center !important;
+  transition: all 0.15s ease !important;
+}
+.Toastify__close-button:hover {
+  color: #0a0a0a !important;
+  opacity: 1 !important;
+}
+/* 4. Thanh tiến trình thời gian (Progress Bar) tối giản */
+.Toastify__progress-bar {
+  height: 3px !important;
+  border-bottom-left-radius: 14px !important;
+  border-bottom-right-radius: 14px !important;
+}
+/* Thanh tiến trình theo từng loại trạng thái */
+.Toastify__progress-bar--success {
+  background: #15803d !important; 
+}
+.Toastify__progress-bar--error {
+  background: #b91c1c !important; 
+}
+.Toastify__progress-bar--warning {
+  background: #b45309 !important;
+}
+.Toastify__progress-bar--info {
+  background: #0a0a0a !important;
+}
+/* 5. Tinh chỉnh màu Icon tương ứng từng loại */
+.Toastify__toast--success .Toastify__toast-icon svg {
+  fill: #15803d !important;
+}
+.Toastify__toast--error .Toastify__toast-icon svg {
+  fill: #b91c1c !important;
+}
+.Toastify__toast--warning .Toastify__toast-icon svg {
+  fill: #b45309 !important;
+}
+.Toastify__toast--info .Toastify__toast-icon svg {
+  fill: #0a0a0a !important;
+}

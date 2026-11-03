@@ -1,0 +1,51 @@
+import axiosClient from "./axiosClient";
+
+
+export const apartmentApi = {
+
+  getAll: (params = {}) => {
+     return axiosClient.get("/v1/apartment/getAll", { params });
+  },
+
+  getById: (id) => {
+    return axiosClient.get(`/apartments/${id}`);
+  },
+
+  create: (data) => {
+    return axiosClient.post("/v1/apartment/add", data);
+  },
+
+  update: (id, data) => {
+    return axiosClient.put(`/v1/apartment/update/${id}`, data);
+  },
+
+
+  delete: (id) => {
+    return axiosClient.delete(`/v1/apartment/delete/${id}`);
+  },
+
+  getFloorByBuildingId: (buildingId) => {
+    return axiosClient.get(`/v1/floor/floor/by-building/${buildingId}`);
+  },
+
+
+  addOwner: (apartmentId, data) => {
+    return axiosClient.post(`/v1/apartment/addowner/${apartmentId}`, data);
+  },
+
+  changeOwner: (data) => {
+     return axiosClient.put(`/v1/apartment/change-owner`, data);
+  },
+
+
+  addResidentToApartment: (apartmentId, data) => {
+     return axiosClient.post(`/v1/resdident/apartments/${apartmentId}`, data);
+  },
+
+  getMemberInHousehold: (apartmentId) => {
+     return axiosClient.get(`/v1/resdident/apartment/members/${apartmentId}`);
+  },
+
+};
+
+export default apartmentApi;

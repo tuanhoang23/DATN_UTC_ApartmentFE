@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+:root {
+  /* Màu nền và họa tiết chấm bi dùng chung cho toàn bộ dự án */
+  --app-bg: #fafafa;
+  --app-dot-color: #dcdcdc;
+  --app-dot-size: 1px;
+  --app-dot-gap: 22px;
+
+  /* Màu mực và bề mặt thẻ */
+  --app-ink: #0a0a0a;
+  --app-surface: #ffffff;
+  --app-border: #e6e6e6;
+  --app-border-field: #d4d4d4;
+  --app-muted: #555555;
+  --app-dim: #8c8c8c;
+
+  /* Nút bấm chủ đạo (Đồng bộ với nút submit trang Login) */
+  --app-btn-bg: #0a0a0a;
+  --app-btn-text: #ffffff;
+  --app-btn-hover: #262626;
+
+  /* Đổ bóng thẻ (Đồng bộ với thẻ trang Login) */
+  --app-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px -12px rgba(0, 0, 0, 0.08);
+  --app-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+
+  --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  min-height: 100vh;
+  width: 100%;
+  font-family: var(--font-family);
+  background-color: var(--app-bg) !important;
+  background-image: radial-gradient(var(--app-dot-color) var(--app-dot-size), transparent var(--app-dot-size)) !important;
+  background-size: var(--app-dot-gap) var(--app-dot-gap) !important;
+  color: var(--app-ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#root {
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: transparent !important;
+}
