@@ -33,6 +33,12 @@ export const invoiceApi = {
   delete: (id) => {
     return axiosClient.delete(`/v1/invoice/${id}`);
   },
+  // 9. Lấy phí đặt tiện ích theo căn hộ và tháng
+  getFacilityFee: (apartmentId, month) => {
+    return axiosClient.get(`/v1/invoice/facility-fee/${apartmentId}`, {
+      params: { month },
+    });
+  },
 };
 
 export default invoiceApi;

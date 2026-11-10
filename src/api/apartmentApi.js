@@ -8,7 +8,7 @@ export const apartmentApi = {
   },
 
   getById: (id) => {
-    return axiosClient.get(`/apartments/${id}`);
+    return axiosClient.get(`/v1/apartment/getOne/${id}`);
   },
 
   create: (data) => {
@@ -45,6 +45,13 @@ export const apartmentApi = {
   getMemberInHousehold: (apartmentId) => {
      return axiosClient.get(`/v1/resdident/apartment/members/${apartmentId}`);
   },
+
+  getMyApartments: () => {
+    return axiosClient.get("/v1/apartment/my-apartments");
+  },
+  getByBuildingId: (buildingId) => {
+  return axiosClient.get(`/v1/apartment/by-building/${buildingId}`);
+},
 
 };
 

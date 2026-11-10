@@ -27,11 +27,14 @@ function App() {
           <Route path="/admin/invoices" element={<AdminDashboard initialView="Hóa đơn & Thu phí" />} />
           <Route path="/admin/maintenance" element={<AdminDashboard initialView="Yêu cầu kỹ thuật" />} />
           <Route path="/admin/facilities" element={<AdminDashboard initialView="Tiện ích & Đặt chỗ" />} />
+          <Route path="/admin/vehicles" element={<AdminDashboard initialView="Thẻ ra vào & Xe" />} />
         </Route>
 
         {/* RESIDENT */}
         <Route element={<ProtectedRoute allowedRoles={["RESIDENT", "ROLE_RESIDENT"]} />}>
           <Route path="/resident" element={<ResidentDashboard />} />
+          <Route path="/resident/vehicles" element={<ResidentDashboard initialView="Thẻ xe & Ra vào" />} />
+          <Route path="/my-vehicles" element={<ResidentDashboard initialView="Thẻ xe & Ra vào" />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/login" replace />} />

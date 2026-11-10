@@ -53,10 +53,12 @@ function InvoiceList() {
     residentName: "",
     phone: "",
     month: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`,
-    managementFee: 1200000,
-    vehicleFee: 1200000,
-    electricityFee: 450000,
-    waterFee: 180000,
+    managementFee: 0,
+    vehicleFee: 0,
+    facilityFee: 0,
+    otherFee: 0,
+    electricityFee: 0,
+    waterFee: 0,
     dueDate: "2026-11-30",
     status: "UNPAID",
     description: "",
@@ -129,7 +131,7 @@ function InvoiceList() {
 
   const fetchApartments = useCallback(async () => {
     try {
-      const res = await apartmentApi.getAll();
+      const res = await apartmentApi.getAll({ size: 200 });
       const raw = res.data;
       const list = Array.isArray(raw)
         ? raw
@@ -144,14 +146,15 @@ function InvoiceList() {
   const fetchBuildings = useCallback(async () => {
     try {
       const res = await buildingApi.getAll();
-      const raw = res.data;
+      const raw = res?.data;
       const list = Array.isArray(raw)
         ? raw
         : raw?.result || raw?.data || raw?.content || [];
-      setBuildings(list);
+      if (list && list.length > 0) {
+        setBuildings(list);
+      }
     } catch (err) {
-      console.error("Lỗi lấy danh sách tòa nhà:", err);
-      setBuildings([]);
+      console.warn("Lỗi lấy danh sách tòa nhà từ API:", err);
     }
   }, []);
 
@@ -161,6 +164,15 @@ function InvoiceList() {
     fetchApartments();
     fetchBuildings();
   }, [fetchInvoices, fetchApartments, fetchBuildings]);
+
+  // Danh sách tòa nhà hiển thị: Ưu tiên từ BE API, fallback an toàn từ danh sách apartments đã tải
+  const displayBuildings = useMemo(() => {
+    if (Array.isArray(buildings) && buildings.length > 0) {
+      return buildings;
+    }
+    const fromApts = [...new Set((apartments || []).map((a) => a.buildingName).filter(Boolean))];
+    return fromApts.map((name, idx) => ({ id: idx + 1, name, buildingName: name, buildingCode: name }));
+  }, [buildings, apartments]);
 
   // Lọc dữ liệu
   const filteredInvoices = useMemo(() => {
@@ -222,14 +234,20 @@ function InvoiceList() {
     setFormData({
       apartmentId: "",
       apartmentCode: "",
-      buildingName: buildings[0]?.name || "",
+      buildingName:
+        displayBuildings[0]?.name ||
+        displayBuildings[0]?.buildingName ||
+        apartments[0]?.buildingName ||
+        "",
       residentName: "",
       phone: "",
       month: currentMonth,
-      managementFee: 1200000,
-      vehicleFee: 1200000,
-      electricityFee: 450000,
-      waterFee: 180000,
+      managementFee: 0,
+      vehicleFee: 0,
+      facilityFee: 0,
+      otherFee: 0,
+      electricityFee: 0,
+      waterFee: 0,
       dueDate: defaultDueDate,
       status: "UNPAID",
       description: "",
@@ -254,8 +272,10 @@ function InvoiceList() {
         : item.month || "",
       managementFee: Number(item.serviceFee ?? item.managementFee ?? 0),
       vehicleFee: Number(item.parkingFee ?? item.vehicleFee ?? 0),
-      electricityFee: Number(item.electricityFee ?? 0),
-      waterFee: Number(item.waterFee ?? 0),
+      facilityFee: Number(item.facilityFee ?? 0),
+      otherFee: Number(item.otherFee ?? 0),
+      electricityFee: 0,
+      waterFee: 0,
       dueDate: item.dueDate || "",
       status: item.status || "UNPAID",
       description: item.description || "",
@@ -303,10 +323,17 @@ function InvoiceList() {
         apartmentId: Number(formData.apartmentId),
         billingMonth: billingMonthFormatted,
         serviceFee: Number(formData.managementFee) || 0,
-        parkingFee: Number(formData.vehicleFee) || 0,
-        electricityFee: Number(formData.electricityFee) || 0,
-        waterFee: Number(formData.waterFee) || 0,
-        otherFee: 0,
+        parkingFee:
+          formData.vehicleFee !== "" && formData.vehicleFee !== null
+            ? Number(formData.vehicleFee)
+            : null,
+        facilityFee:
+          formData.facilityFee !== "" && formData.facilityFee !== null
+            ? Number(formData.facilityFee)
+            : 0,
+        otherFee: Number(formData.otherFee) || 0,
+        electricityFee: 0,
+        waterFee: 0,
         dueDate: dueDateFormatted,
         status: formData.status || "UNPAID",
       };
@@ -594,11 +621,14 @@ function InvoiceList() {
               }}
             >
               <option value="all">Tất cả tòa nhà</option>
-              {buildings.map((b) => (
-                <option key={b.id || b.name} value={b.name}>
-                  {b.name}
-                </option>
-              ))}
+              {displayBuildings.map((b) => {
+                const bName = b.name || b.buildingName;
+                return (
+                  <option key={b.id || bName} value={bName}>
+                    {bName}
+                  </option>
+                );
+              })}
             </select>
 
             {/* Lọc trạng thái */}
@@ -648,7 +678,8 @@ function InvoiceList() {
                   <th>Căn Hộ & Cư Dân</th>
                   <th>Kỳ Hóa Đơn</th>
                   <th>Phí Quản Lý</th>
-                  <th>Gửi Xe & Điện Nước</th>
+                  <th>Gửi Xe & Tiện Ích</th>
+                  <th>Phí Khác</th>
                   <th>Tổng Tiền</th>
                   <th>Trạng Thái</th>
                   <th style={{ textAlign: "right" }}>Thao Tác</th>
@@ -672,10 +703,12 @@ function InvoiceList() {
                   const parking = Number(
                     item.parkingFee ?? item.vehicleFee ?? 0
                   );
+                  const facility = Number(item.facilityFee ?? 0);
+                  const other = Number(item.otherFee ?? 0);
                   const elec = Number(item.electricityFee ?? 0);
                   const water = Number(item.waterFee ?? 0);
                   const total = Number(
-                    item.totalAmount ?? (service + parking + elec + water)
+                    item.totalAmount ?? (service + parking + facility + other + elec + water)
                   );
                   const paid = Number(item.paidAmount ?? item.amountPaid ?? 0);
                   const remaining = Math.max(0, total - paid);
@@ -695,6 +728,8 @@ function InvoiceList() {
                           residentName: resident,
                           managementFee: service,
                           vehicleFee: parking,
+                          facilityFee: facility,
+                          otherFee: other,
                           month: monthDisplay,
                         })
                       }
@@ -736,13 +771,30 @@ function InvoiceList() {
                       </td>
                       <td>
                         <div className="text-xs space-y-0.5">
-                          <span className="block text-stone-600 font-mono">
+                          <span className="block text-stone-700 font-mono">
                             Xe: {parking.toLocaleString()} ₫
                           </span>
-                          <span className="block text-stone-400 font-mono text-[11px]">
-                            Điện nước: {(elec + water).toLocaleString()} ₫
-                          </span>
+                          {facility > 0 ? (
+                            <span className="block text-emerald-600 font-mono text-[11px]">
+                              Tiện ích: {facility.toLocaleString()} ₫
+                            </span>
+                          ) : (
+                            <span className="block text-stone-400 font-mono text-[11px]">
+                              Tiện ích: 0 ₫
+                            </span>
+                          )}
                         </div>
+                      </td>
+                      <td>
+                        <span
+                          className={`text-xs font-mono ${
+                            other > 0
+                              ? "text-amber-700 font-semibold"
+                              : "text-stone-400"
+                          }`}
+                        >
+                          {other > 0 ? `+${other.toLocaleString()} ₫` : "0 ₫"}
+                        </span>
                       </td>
                       <td>
                         <span className="font-bold text-sm text-stone-900 font-mono">
@@ -848,7 +900,7 @@ function InvoiceList() {
         formData={formData}
         setFormData={setFormData}
         onSubmit={handleSubmit}
-        buildings={buildings}
+        buildings={displayBuildings}
         apartments={apartments}
         submitting={submitting}
       />

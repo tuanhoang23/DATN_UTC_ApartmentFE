@@ -42,6 +42,7 @@ import BuildingManagement from "../apartments/BuildingManagement";
 import InvoiceList from "../finance/InvoiceList";
 import MaintenanceRequestList from "../services/MaintenanceRequestList";
 import FacilityBookingList from "../services/FacilityBookingList";
+import VehicleManagement from "../vehicles/VehicleManagement";
 
 // --- Dữ liệu thống kê tổng quan chung cư thông minh ---
 const initialStats = [
@@ -491,6 +492,8 @@ function AdminDashboard({ initialView = "Tổng quan" }) {
             <MaintenanceRequestList />
           ) : activeMenu === "Tiện ích & Đặt chỗ" ? (
             <FacilityBookingList />
+          ) : activeMenu === "Thẻ ra vào & Xe" ? (
+            <VehicleManagement />
           ) : (
             /* ================= MÀN HÌNH TỔNG QUAN (DASHBOARD) ================= */
             <>

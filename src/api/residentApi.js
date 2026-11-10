@@ -30,7 +30,15 @@ export const residentApi = {
     return axiosClient.put(`/v1/resdident/status/${id}`);
   },
 
+  // Lấy hồ sơ cá nhân của cư dân đang đăng nhập (/v1/resdident/me)
+  getMyProfile: () => {
+    return axiosClient.get("/v1/resdident/me");
+  },
 
+  // Lấy các thành viên trong căn hộ (Backend: /v1/resdident/apartment/members/{apartmentId})
+  getMembersByApartmentId: (apartmentId) => {
+    return axiosClient.get(`/v1/resdident/apartment/members/${apartmentId}`);
+  },
 };
 
 export default residentApi;
