@@ -20,6 +20,7 @@ import ApartmentPagination from "../../components/common/Pagination";
 import InvoiceDetailModal from "../../components/finance/InvoiceDetailModal";
 import InvoiceFormModal from "../../components/finance/InvoiceFormModal";
 import InvoiceDeleteModal from "../../components/finance/InvoiceDeleteModal";
+import ConfirmPaymentModal from "../../components/finance/ConfirmPaymentModal";
 import invoiceApi from "../../api/invoiceApi";
 import apartmentApi from "../../api/apartmentApi";
 import buildingApi from "../../api/buildingApi";
@@ -66,6 +67,9 @@ function InvoiceList() {
 
   // Modal Xác nhận xóa
   const [deleteTarget, setDeleteTarget] = useState(null);
+
+  // Modal Thu phí / Xác nhận thanh toán
+  const [paymentModalTarget, setPaymentModalTarget] = useState(null);
 
   // QR Modal
   const [qrModalData, setQrModalData] = useState(null);
@@ -364,34 +368,9 @@ function InvoiceList() {
     }
   };
 
-  // Đánh dấu đã nộp tiền
-  const handleMarkAsPaid = async (inv) => {
-    try {
-      const total = Number(inv.totalAmount) || 0;
-      const paid = Number(inv.paidAmount ?? inv.amountPaid ?? 0);
-      const remaining = Math.max(0, total - paid);
-
-      const payload = {
-        invoiceId: inv.id,
-        amount: remaining > 0 ? remaining : total,
-        transactionCode: "CASH-" + Date.now(),
-        paymentMethod: "CASH",
-      };
-
-      await invoiceApi.confirmPayment(payload);
-      toast.success(
-        `Đã xác nhận thanh toán thành công cho hóa đơn ${
-          inv.invoiceCode || inv.id
-        }!`
-      );
-      setSelectedInvoice(null);
-      fetchInvoices();
-    } catch (error) {
-      console.error("Lỗi xác nhận thanh toán:", error);
-      toast.error(
-        error.response?.data?.message || "Xác nhận thanh toán thất bại!"
-      );
-    }
+  // Mở modal xác nhận thu phí / đối soát thanh toán
+  const handleMarkAsPaid = (inv) => {
+    setPaymentModalTarget(inv);
   };
 
   // Xóa hóa đơn
@@ -813,17 +792,27 @@ function InvoiceList() {
                       </td>
                       <td>
                         {renderStatusBadge(item.status)}
-                        {item.paymentMethod && (
+                        {/* {item.paymentMethod && (
                           <span className="block text-[10px] text-stone-400 mt-0.5">
                             {item.paymentMethod}
                           </span>
-                        )}
+                        )} */}
                       </td>
                       <td
                         style={{ textAlign: "right" }}
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="flex items-center justify-end gap-1">
+                          {item.status !== "PAID" && (
+                            <button
+                              type="button"
+                              className="table-action-btn text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                              title="Thu phí / Xác nhận thanh toán"
+                              onClick={() => handleMarkAsPaid(item)}
+                            >
+                              <CheckCircle2 size={15} />
+                            </button>
+                          )}
                           <button
                             type="button"
                             className={`table-action-btn ${
@@ -911,6 +900,18 @@ function InvoiceList() {
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleConfirmDelete}
         deleting={deleting}
+      />
+
+      {/* ================= MODAL THU PHÍ / XÁC NHẬN THANH TOÁN ================= */}
+      <ConfirmPaymentModal
+        invoice={paymentModalTarget}
+        onClose={() => setPaymentModalTarget(null)}
+        onSuccess={() => {
+          setPaymentModalTarget(null);
+          setSelectedInvoice(null);
+          setQrModalData(null);
+          fetchInvoices();
+        }}
       />
 
       {/* ================= MODAL XEM MÃ QR VIETQR ================= */}
@@ -1454,18 +1455,54 @@ function InvoiceList() {
                 );
               })()}
 
-              <button
-                type="button"
-                className="btn-brand-primary"
-                style={{
-                  padding: "7px 18px",
-                  fontSize: "12px",
-                  borderRadius: "8px",
-                }}
-                onClick={() => setQrModalData(null)}
-              >
-                Đã hiểu & Đóng
-              </button>
+              <div style={{ display: "flex", gap: "8px" }}>
+                <button
+                  type="button"
+                  className="btn-brand-primary"
+                  style={{
+                    backgroundColor: "#059669",
+                    borderColor: "#059669",
+                    padding: "7px 14px",
+                    fontSize: "12px",
+                    borderRadius: "8px",
+                    color: "#ffffff",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "5px",
+                  }}
+                  onClick={() => {
+                    const found = invoices.find(
+                      (i) =>
+                        i.id === qrModalData.invoiceId ||
+                        i.invoiceCode === qrModalData.invoiceCode
+                    );
+                    setPaymentModalTarget(
+                      found || {
+                        id: qrModalData.invoiceId,
+                        invoiceCode: qrModalData.invoiceCode,
+                        totalAmount: qrModalData.amount,
+                        residentName: qrModalData.residentName || qrModalData.accountName,
+                      }
+                    );
+                  }}
+                >
+                  <CheckCircle2 size={14} />
+                  Xác Nhận Đã Nhận CK
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{
+                    padding: "7px 14px",
+                    fontSize: "12px",
+                    borderRadius: "8px",
+                  }}
+                  onClick={() => setQrModalData(null)}
+                >
+                  Đóng
+                </button>
+              </div>
             </div>
           </div>
         </div>

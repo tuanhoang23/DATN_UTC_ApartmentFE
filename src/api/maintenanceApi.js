@@ -35,6 +35,9 @@ export const maintenanceApi = {
   reject: (id) => axiosClient.put(`/v1/maintenance/${id}/reject`),
   startProgress: (id) => axiosClient.put(`/v1/maintenance/${id}/start`),
   complete: (id) => axiosClient.put(`/v1/maintenance/${id}/complete`),
+
+  // 7. Admin xóa yêu cầu
+  delete: (id) => axiosClient.delete(`/v1/maintenance/${id}`),
 };
 
 export default maintenanceApi;

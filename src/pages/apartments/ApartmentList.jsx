@@ -28,6 +28,7 @@ import ApartmentDeleteModal from "../../components/apartments/ApartmentDeleteMod
 import AddOwnerModal from "../../components/apartments/AddOwnerModal";
 import ChangeOwnerModal from "../../components/apartments/ChangeOwnerModal";
 import AddMemberModal from "../../components/apartments/AddMemberModal";
+import ApartmentDetailModal from "../../components/apartments/ApartmentDetailModal";
 import { toast } from "react-toastify";
 
 
@@ -44,6 +45,9 @@ function ApartmentList() {
   const [pageSize, setPageSize] = useState(10);
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
+
+  // State Modal Chi Tiết Căn Hộ
+  const [detailApartment, setDetailApartment] = useState(null);
 
   // State Modal Thêm / Sửa
   const [showModal, setShowModal] = useState(false);
@@ -754,6 +758,13 @@ const handleSubmitChangeOwner = async (e) => {
       };
 
       setApartmentMembers((prev) => [newMemberObj, ...prev]);
+      setApartments((prev) =>
+        prev.map((apt) =>
+          apt.id === selectedApartmentForMember?.id
+            ? { ...apt, memberCount: (Number(apt.memberCount) || 0) + 1 }
+            : apt
+        )
+      );
 
       toast.success(
         `Thêm thành viên ${payload.fullName} vào căn hộ ${
@@ -800,7 +811,7 @@ const handleSubmitChangeOwner = async (e) => {
       case "OWNER_OCCUPIED":
         return <span className="status-pill success">Đang sinh sống</span>;
       case "OWNER_NOT_OCCUPIED":
-        return <span className="status-pill success">Đã mua chưa ở</span>;
+        return <span className="status-pill purple">Đã mua chưa ở</span>;
       
       default:
         return <span className="status-pill">{status || "Chưa xác định"}</span>;
@@ -896,9 +907,10 @@ const handleSubmitChangeOwner = async (e) => {
             >
               <option value="all">Tất cả trạng thái</option>
               <option value="AVAILABLE">Còn trống</option>
+              <option value="OWNER_NOT_OCCUPIED">Đã mua chưa ở</option>
               <option value="OWNER_OCCUPIED">Đang sinh sống</option>
-              <option value="MAINTENANCE">Đang bảo trì</option>
               <option value="RENTED">Cho thuê</option>
+              <option value="MAINTENANCE">Đang bảo trì</option>
             </select>
           </div>
 
@@ -940,6 +952,7 @@ const handleSubmitChangeOwner = async (e) => {
                   <th>Tòa Nhà / Vị Trí</th>
                   <th>Diện Tích & Kết Cấu</th>
                   <th>Chủ sở hữu</th>
+                  <th style={{ textAlign: "center" }}>Số Thành Viên</th>
                   <th>Trạng Thái</th>
                   <th>Mô Tả / Ghi Chú</th>
                   <th style={{ textAlign: "center" }}>Thao Tác</th>
@@ -947,13 +960,24 @@ const handleSubmitChangeOwner = async (e) => {
               </thead>
               <tbody>
                 {displayApartments.map((item) => (
-                  <tr key={item.id || item.roomNumber}>
-                    <td>
+                  <tr
+                    key={item.id || item.roomNumber}
+                    className="hover:bg-blue-50/40 transition-colors"
+                  >
+                    <td
+                      onClick={() => setDetailApartment(item)}
+                      style={{ cursor: "pointer" }}
+                      title="Bấm để xem chi tiết căn hộ & thành viên"
+                    >
                       <div className="apartment-cell">
                         <span className="apt-badge">{item.apartmentCode || item.code}</span>
                       </div>
                     </td>
-                    <td>
+                    <td
+                      onClick={() => setDetailApartment(item)}
+                      style={{ cursor: "pointer" }}
+                      title="Bấm để xem chi tiết căn hộ & thành viên"
+                    >
                       <span className="resident-name-title">
                         {item.buildingName || "Chưa rõ tòa"}
                       </span>
@@ -961,26 +985,58 @@ const handleSubmitChangeOwner = async (e) => {
                         Tầng {item.floorNumber || "--"}
                       </span>
                     </td>
-                    <td >
+                    <td
+                      onClick={() => setDetailApartment(item)}
+                      style={{ cursor: "pointer" }}
+                      title="Bấm để xem chi tiết căn hộ & thành viên"
+                    >
                       <span className="font-medium text-stone-900">
-                        {item.area ? `${item.area} m²` : "--"} . {" "}
+                        {item.area ? `${item.area} m²` : "--"}
                       </span>
                       <span className="block text-xs text-stone-400">
                         {item.numberOfRooms || 0} PN
                       </span>
                     </td>
-                     <td>
-                      <span className="text-xs text-stone-500">
+                    <td
+                      onClick={() => setDetailApartment(item)}
+                      style={{ cursor: "pointer" }}
+                      title="Bấm để xem chi tiết căn hộ & thành viên"
+                    >
+                      <span className="text-xs text-stone-700 font-medium">
                         {item.ownerName || "Chưa có chủ sở hữu"}
                       </span>
                     </td>
-                    <td>{renderStatusBadge(item.status)}</td>
-                    <td>
+                    <td
+                      style={{ textAlign: "center", cursor: "pointer" }}
+                      onClick={() => setDetailApartment(item)}
+                      title="Bấm để xem chi tiết căn hộ & thành viên"
+                    >
+                      <span
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold"
+                        style={{
+                          color: Number(item.memberCount || 0) > 0 ? "#008B8B" : "#78716c",
+                        }}
+                      >
+                        {item.memberCount || 0}
+                      </span>
+                    </td>
+                    <td
+                      onClick={() => setDetailApartment(item)}
+                      style={{ cursor: "pointer" }}
+                      title="Bấm để xem chi tiết căn hộ & thành viên"
+                    >
+                      {renderStatusBadge(item.status)}
+                    </td>
+                    <td
+                      onClick={() => setDetailApartment(item)}
+                      style={{ cursor: "pointer" }}
+                      title="Bấm để xem chi tiết căn hộ & thành viên"
+                    >
                       <span className="text-xs text-stone-500">
                         {item.description || "Không có ghi chú"}
                       </span>
                     </td>
-                    <td style={{ textAlign: "center" }}>
+                    <td style={{ textAlign: "center" }} onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1">
                         {/* Nút Thêm chủ sở hữu: Nếu đã có chủ thì làm mờ và vô hiệu hóa không cho bấm */}
                         {(() => {
@@ -1158,6 +1214,39 @@ const handleSubmitChangeOwner = async (e) => {
         }}
         apartmentMembers={apartmentMembers}
         loadingMembers={loadingMembers}
+      />
+
+      {/* ================= MODAL CHI TIẾT CĂN HỘ ================= */}
+      <ApartmentDetailModal
+        show={Boolean(detailApartment)}
+        onClose={() => setDetailApartment(null)}
+        apartment={detailApartment}
+        onOpenAddOwner={(apt) => {
+          setDetailApartment(null);
+          handleOpenAddOwner(apt);
+        }}
+        onOpenAddMember={(apt) => {
+          setDetailApartment(null);
+          handleOpenAddMember(apt);
+        }}
+        onOpenEdit={(apt) => {
+          setDetailApartment(null);
+          handleOpenEdit(apt);
+        }}
+        onMemberDeleted={(aptId) => {
+          setApartments((prev) =>
+            prev.map((apt) =>
+              apt.id === aptId
+                ? { ...apt, memberCount: Math.max(0, (Number(apt.memberCount) || 1) - 1) }
+                : apt
+            )
+          );
+          setDetailApartment((prev) =>
+            prev && prev.id === aptId
+              ? { ...prev, memberCount: Math.max(0, (Number(prev.memberCount) || 1) - 1) }
+              : prev
+          );
+        }}
       />
     </div>
   );

@@ -1650,20 +1650,27 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
                 </div>
               )}
 
-              <p className="text-[11px] text-stone-500 mt-3 leading-relaxed">
-                Sau khi chuyển khoản thành công với đúng cú pháp trên, Ban Quản Lý sẽ kiểm tra sao kê ngân hàng và cập nhật trạng thái hóa đơn sang Đã thanh toán.
-              </p>
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-left text-xs text-amber-800 flex items-start gap-2 mt-3">
+                <ShieldCheck size={16} className="text-amber-600 mt-0.5 shrink-0" />
+                <div>
+                  <strong>Quy trình đối soát:</strong> Sau khi quý cư dân quét mã và chuyển khoản thành công với đúng cú pháp trên, Ban Quản Lý sẽ kiểm tra sao kê ngân hàng và xác nhận hóa đơn chuyển sang <em>Đã thanh toán</em>.
+                </div>
+              </div>
             </div>
             <div className="modal-footer">
               <button
                 type="button"
-                className="btn-brand-primary w-full justify-center"
+                className="btn-brand-primary w-full justify-center flex items-center gap-2"
                 onClick={() => {
+                  toast.success(
+                    "Đã ghi nhận thông tin chuyển khoản! Ban Quản Lý sẽ đối soát sao kê và xác nhận thanh toán cho bạn."
+                  );
                   setShowPayModal(false);
                   if (apartmentId) fetchApartmentData(apartmentId);
                 }}
               >
-                Tôi Đã Chuyển Khoản Xong
+                <CheckCircle2 size={16} />
+                Tôi Đã Hoàn Tất Chuyển Khoản
               </button>
             </div>
           </div>

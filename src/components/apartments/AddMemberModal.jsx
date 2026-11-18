@@ -414,6 +414,43 @@ export default function AddMemberModal({
                           </div>
                         </div>
                       </div>
+                      <div>
+                        {m.relationship === "OWNER" ||
+                        m.relationship === "HEAD" ||
+                        m.isHead ||
+                        selectedApartmentForMember?.ownerName === (m.fullName || m.name) ? (
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 600,
+                              padding: "2px 8px",
+                              borderRadius: 6,
+                              backgroundColor: "#fef3c7",
+                              color: "#b45309",
+                              border: "1px solid #fde68a",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 4,
+                            }}
+                          >
+                            <Home size={11} /> Chủ Hộ
+                          </span>
+                        ) : (
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 500,
+                              padding: "2px 8px",
+                              borderRadius: 6,
+                              backgroundColor: "#f3f4f6",
+                              color: "#4b5563",
+                              border: "1px solid #e5e7eb",
+                            }}
+                          >
+                            Thành viên
+                          </span>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>

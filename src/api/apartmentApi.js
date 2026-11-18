@@ -46,6 +46,10 @@ export const apartmentApi = {
      return axiosClient.get(`/v1/resdident/apartment/members/${apartmentId}`);
   },
 
+  removeResidentFromApartment: (apartmentId, residentId) => {
+     return axiosClient.delete(`/v1/resdident/apartments/${apartmentId}/members/${residentId}`);
+  },
+
   getMyApartments: () => {
     return axiosClient.get("/v1/apartment/my-apartments");
   },

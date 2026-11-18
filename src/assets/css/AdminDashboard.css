@@ -1224,6 +1224,12 @@
   border: 1px solid var(--ad-info-border);
 }
 
+.status-pill.purple {
+  background-color: var(--ad-purple-bg);
+  color: var(--ad-purple);
+  border: 1px solid var(--ad-purple-border);
+}
+
 .table-action-btn {
   width: 30px;
   height: 30px;
@@ -1782,4 +1788,123 @@ textarea.form-control-textarea {
   background-color: #f7f7f7;
   border-color: #a3a3a3;
 }
+
+/* ==========================================================================
+   Facility & Services Modern Tab Navigation & Filter Head
+   ========================================================================== */
+.facility-nav-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--ad-border);
+}
+
+.facility-segmented-tabs {
+  display: inline-flex;
+  align-items: center;
+  background-color: #f4f4f5;
+  border: 1px solid var(--ad-border);
+  border-radius: 12px;
+  padding: 4px;
+  gap: 4px;
+}
+
+.facility-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: var(--ad-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+
+.facility-tab-btn:hover:not(.active) {
+  color: var(--ad-ink);
+  background-color: rgba(0, 0, 0, 0.04);
+}
+
+.facility-tab-btn.active {
+  background-color: #ffffff;
+  color: var(--ad-ink);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.facility-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  background-color: rgba(0, 0, 0, 0.06);
+  color: var(--ad-text-muted);
+  transition: all 0.2s ease;
+}
+
+.facility-tab-btn.active .facility-tab-badge {
+  background-color: #0284c7;
+  color: #ffffff;
+}
+
+.table-search-input:focus-within {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.12);
+}
+
+.table-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: #a1a1aa;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.15s ease;
+}
+
+.table-search-clear:hover {
+  background-color: #f4f4f5;
+  color: #18181b;
+}
+
+.filter-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 35px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--ad-border-field);
+  background-color: #fafafa;
+  color: var(--ad-text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.filter-reset-btn:hover {
+  background-color: #fee2e2;
+  border-color: #fca5a5;
+  color: #dc2626;
+}
+
 

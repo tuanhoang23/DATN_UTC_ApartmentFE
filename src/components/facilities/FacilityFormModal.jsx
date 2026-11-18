@@ -53,12 +53,12 @@ export default function FacilityFormModal({
                   </div>
 
                   <div className="form-field-group">
-                    <label>Sức Chứa</label>
+                    <label>Sức Chứa (Người)</label>
                     <input
-                      type="text"
-                      placeholder="VD: 10 - 20 người"
+                      type="number"
+                      placeholder="VD: 30"
                       className="form-control-input"
-                      value={facilityForm.capacity}
+                      value={facilityForm.capacity || ""}
                       onChange={(e) => setFacilityForm({ ...facilityForm, capacity: e.target.value })}
                     />
                   </div>
@@ -66,24 +66,50 @@ export default function FacilityFormModal({
 
                 <div className="form-grid-2">
                   <div className="form-field-group">
-                    <label>Đơn Giá Thuê / Giờ (₫)</label>
+                    <label>Đơn Giá Thuê / Giờ (₫) *</label>
                     <input
                       type="number"
                       placeholder="0 nếu miễn phí"
                       className="form-control-input"
-                      value={facilityForm.pricePerHour}
-                      onChange={(e) => setFacilityForm({ ...facilityForm, pricePerHour: e.target.value })}
+                      value={facilityForm.fee !== undefined ? facilityForm.fee : facilityForm.pricePerHour || 0}
+                      onChange={(e) => setFacilityForm({ ...facilityForm, fee: e.target.value, pricePerHour: e.target.value })}
                     />
                   </div>
 
                   <div className="form-field-group">
-                    <label>Giờ Hoạt Động</label>
-                    <input
-                      type="text"
-                      placeholder="VD: 06:00 - 21:00"
+                    <label>Trạng Thái Hoạt Động *</label>
+                    <select
                       className="form-control-input"
-                      value={facilityForm.openTime}
-                      onChange={(e) => setFacilityForm({ ...facilityForm, openTime: e.target.value })}
+                      value={facilityForm.status || "ACTIVE"}
+                      onChange={(e) => setFacilityForm({ ...facilityForm, status: e.target.value })}
+                    >
+                      <option value="ACTIVE">Hoạt động (Cho phép đặt)</option>
+                      <option value="MAINTENANCE">Bảo trì (Tạm khóa)</option>
+                      <option value="INACTIVE">Tạm ngưng phục vụ</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="form-grid-2">
+                  <div className="form-field-group">
+                    <label>Giờ Mở Cửa *</label>
+                    <input
+                      type="time"
+                      required
+                      className="form-control-input"
+                      value={facilityForm.openingTime || "06:00"}
+                      onChange={(e) => setFacilityForm({ ...facilityForm, openingTime: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="form-field-group">
+                    <label>Giờ Đóng Cửa *</label>
+                    <input
+                      type="time"
+                      required
+                      className="form-control-input"
+                      value={facilityForm.closingTime || "22:00"}
+                      onChange={(e) => setFacilityForm({ ...facilityForm, closingTime: e.target.value })}
                     />
                   </div>
                 </div>
@@ -94,7 +120,7 @@ export default function FacilityFormModal({
                     rows={2}
                     placeholder="Mô tả cơ sở vật chất, trang thiết bị đi kèm..."
                     className="form-control-input py-2"
-                    value={facilityForm.description}
+                    value={facilityForm.description || ""}
                     onChange={(e) => setFacilityForm({ ...facilityForm, description: e.target.value })}
                   />
                 </div>

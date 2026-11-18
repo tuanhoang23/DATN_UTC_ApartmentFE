@@ -56,6 +56,18 @@ export const facilityApi = {
   delete: (id) => {
     return axiosClient.delete(`/v1/facility/delete/${id}`);
   },
+
+  // 11. Lấy danh sách các khung giờ đã đặt của tiện ích theo ngày
+  getBusySlots: (facilityId, date) => {
+    return axiosClient.get("/v1/facility/bookings/busy-slots", {
+      params: { facilityId, date },
+    });
+  },
+
+  // 12. Admin xóa đơn đặt chỗ
+  deleteBooking: (id) => {
+    return axiosClient.delete(`/v1/facility/bookings/${id}`);
+  },
 };
 
 export default facilityApi;

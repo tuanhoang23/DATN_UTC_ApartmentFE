@@ -1,116 +1,36 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Wrench,
   Plus,
   RefreshCw,
   Search,
-  Filter,
   CheckCircle2,
   Clock,
   AlertTriangle,
   AlertCircle,
   X,
-  Edit2,
   Trash2,
-  User,
   Phone,
   Home,
-  MessageSquare,
   Calendar,
-  Send
+  RotateCcw,
+  Check,
+  XCircle,
+  Play,
+  Eye,
+  Sparkles
 } from "lucide-react";
 import ApartmentPagination from "../../components/common/Pagination";
 import MaintenanceDetailModal from "../../components/maintenance/MaintenanceDetailModal";
 import MaintenanceFormModal from "../../components/maintenance/MaintenanceFormModal";
 import MaintenanceDeleteModal from "../../components/maintenance/MaintenanceDeleteModal";
+import maintenanceApi from "../../api/maintenanceApi";
+import apartmentApi from "../../api/apartmentApi";
 import { toast } from "react-toastify";
 
-// Dữ liệu mẫu các yêu cầu kỹ thuật thực tế trong chung cư
-const initialMockRequests = [
-  {
-    id: "REQ-4012",
-    apartmentCode: "B-0802",
-    buildingName: "Tháp B",
-    residentName: "Trần Thị Mai",
-    phone: "0912.888.999",
-    category: "PLUMBING", // PLUMBING (Điện nước), ELECTRICAL (Điện dân dụng), CARDS (Thẻ an ninh), CARPENTRY (Cửa nhôm kính), OTHER
-    title: "Rò rỉ ống nước khu vực ban công",
-    description: "Nước từ hộp kỹ thuật ban công chảy tràn ra sàn gạch, cần thợ kiểm tra xử lý gấp.",
-    priority: "HIGH", // HIGH (Khẩn cấp), MEDIUM (Bình thường), LOW (Thấp)
-    status: "IN_PROGRESS", // PENDING (Chờ duyệt), IN_PROGRESS (Đang xử lý), COMPLETED (Đã hoàn thành), CANCELLED (Đã hủy)
-    assignedTechnician: "Lê Hoàng Long (Kỹ thuật nước)",
-    createdAt: "21/10/2026 09:30",
-    updatedAt: "21/10/2026 10:15",
-    resolutionNotes: "Đang thay thế khớp nối PVC D27 bị nứt.",
-  },
-  {
-    id: "REQ-4011",
-    apartmentCode: "A-1204",
-    buildingName: "Tháp A",
-    residentName: "Nguyễn Văn An",
-    phone: "0903.123.456",
-    category: "ELECTRICAL",
-    title: "Aptomat tổng bị nhảy liên tục",
-    description: "Khi bật bình nóng lạnh và điều hòa thì aptomat tự ngắt.",
-    priority: "HIGH",
-    status: "PENDING",
-    assignedTechnician: null,
-    createdAt: "21/10/2026 11:00",
-    updatedAt: "21/10/2026 11:00",
-    resolutionNotes: "",
-  },
-  {
-    id: "REQ-4010",
-    apartmentCode: "A-0305",
-    buildingName: "Tháp A",
-    residentName: "Lê Hoàng Long",
-    phone: "0988.777.666",
-    category: "CARDS",
-    title: "Đăng ký cấp mới 02 thẻ từ thang máy",
-    description: "Gia đình có người giúp việc mới cần cấp thêm 02 thẻ thang máy tầng 3.",
-    priority: "LOW",
-    status: "COMPLETED",
-    assignedTechnician: "Phạm Hữu Đạt (Lễ tân/An ninh)",
-    createdAt: "20/10/2026 14:20",
-    updatedAt: "20/10/2026 16:00",
-    resolutionNotes: "Đã kích hoạt 02 thẻ RFID mã #8841 và #8842, cư dân đã nhận tại sảnh.",
-  },
-  {
-    id: "REQ-4009",
-    apartmentCode: "B-1403",
-    buildingName: "Tháp B",
-    residentName: "Đỗ Quốc Huy",
-    phone: "0908.222.111",
-    category: "CARPENTRY",
-    title: "Khóa cửa ra vào phòng ngủ bị kẹt chốt",
-    description: "Chốt vặn cửa từ bên trong bị rít, không khóa chốt được.",
-    priority: "MEDIUM",
-    status: "IN_PROGRESS",
-    assignedTechnician: "Nguyễn Văn Hùng (Tổ Mộc/Nhôm kính)",
-    createdAt: "19/10/2026 16:45",
-    updatedAt: "20/10/2026 09:00",
-    resolutionNotes: "Đã tháo ổ khóa tra dầu và căn chỉnh bản lề.",
-  },
-  {
-    id: "REQ-4008",
-    apartmentCode: "A-0708",
-    buildingName: "Tháp A",
-    residentName: "Vũ Hoài Thu",
-    phone: "0977.444.333",
-    category: "PLUMBING",
-    title: "Mùi hôi từ đường thoát sàn vệ sinh chung",
-    description: "Họng ga thoát sàn bị khô bẫy nước bốc mùi hôi ngược lên.",
-    priority: "MEDIUM",
-    status: "COMPLETED",
-    assignedTechnician: "Lê Hoàng Long (Kỹ thuật nước)",
-    createdAt: "18/10/2026 08:30",
-    updatedAt: "18/10/2026 11:30",
-    resolutionNotes: "Đã thay phễu thoát sàn khử mùi Inox 304 mới.",
-  },
-];
-
 function MaintenanceRequestList() {
-  const [requests, setRequests] = useState(initialMockRequests);
+  const [requests, setRequests] = useState([]);
+  const [apartments, setApartments] = useState([]);
   const [loading, setLoading] = useState(false);
 
   // Bộ lọc, tìm kiếm và phân trang
@@ -124,31 +44,73 @@ function MaintenanceRequestList() {
   // Modal Chi tiết yêu cầu
   const [selectedRequest, setSelectedRequest] = useState(null);
 
-  // Modal Tạo / Cập nhật
+  // Modal Tạo yêu cầu mới
   const [showModal, setShowModal] = useState(false);
-  const [editingRequest, setEditingRequest] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
-    apartmentCode: "",
-    buildingName: "Tháp A",
-    residentName: "",
-    phone: "",
-    category: "PLUMBING",
+    apartmentId: "",
+    category: "WATER",
+    priority: "MEDIUM",
     title: "",
     description: "",
-    priority: "MEDIUM",
-    status: "PENDING",
-    assignedTechnician: "",
-    resolutionNotes: "",
   });
 
   // Modal Xác nhận xóa
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // Tải danh sách yêu cầu kỹ thuật & căn hộ từ Backend
+  const loadRequests = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [reqRes, aptRes] = await Promise.allSettled([
+        maintenanceApi.getAll(),
+        apartmentApi.getAll(),
+      ]);
+
+      if (reqRes.status === "fulfilled") {
+        const raw = reqRes.value?.data;
+        const list = Array.isArray(raw)
+          ? raw
+          : Array.isArray(raw?.data)
+          ? raw.data
+          : [];
+        setRequests(list);
+      } else {
+        console.warn("Lỗi tải yêu cầu sửa chữa:", reqRes.reason);
+        toast.error("Không thể tải danh sách yêu cầu kỹ thuật từ máy chủ");
+      }
+
+      if (aptRes.status === "fulfilled") {
+        const raw = aptRes.value?.data;
+        const list = Array.isArray(raw)
+          ? raw
+          : Array.isArray(raw?.data)
+          ? raw.data
+          : Array.isArray(raw?.content)
+          ? raw.content
+          : [];
+        setApartments(list);
+      }
+    } catch (err) {
+      console.error("Lỗi kết nối:", err);
+      toast.error("Lỗi kết nối máy chủ");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadRequests();
+  }, [loadRequests]);
 
   // Thống kê nhanh
   const stats = useMemo(() => {
     const total = requests.length;
     const pending = requests.filter((r) => r.status === "PENDING").length;
-    const inProgress = requests.filter((r) => r.status === "IN_PROGRESS").length;
+    const inProgress = requests.filter(
+      (r) => r.status === "APPROVED" || r.status === "IN_PROGRESS"
+    ).length;
     const completed = requests.filter((r) => r.status === "COMPLETED").length;
     return { total, pending, inProgress, completed };
   }, [requests]);
@@ -159,14 +121,20 @@ function MaintenanceRequestList() {
       const term = searchTerm.toLowerCase().trim();
       const matchSearch =
         !term ||
-        item.id.toLowerCase().includes(term) ||
-        item.apartmentCode.toLowerCase().includes(term) ||
-        item.title.toLowerCase().includes(term) ||
-        item.residentName.toLowerCase().includes(term);
+        String(item.id).toLowerCase().includes(term) ||
+        (item.apartmentCode && item.apartmentCode.toLowerCase().includes(term)) ||
+        (item.buildingName && item.buildingName.toLowerCase().includes(term)) ||
+        (item.residentName && item.residentName.toLowerCase().includes(term)) ||
+        (item.phone && item.phone.toLowerCase().includes(term)) ||
+        (item.title && item.title.toLowerCase().includes(term)) ||
+        (item.description && item.description.toLowerCase().includes(term));
 
-      const matchCategory = filterCategory === "all" || item.category === filterCategory;
-      const matchStatus = filterStatus === "all" || item.status === filterStatus;
-      const matchPriority = filterPriority === "all" || item.priority === filterPriority;
+      const matchCategory =
+        filterCategory === "all" || item.category === filterCategory;
+      const matchStatus =
+        filterStatus === "all" || item.status === filterStatus;
+      const matchPriority =
+        filterPriority === "all" || item.priority === filterPriority;
 
       return matchSearch && matchCategory && matchStatus && matchPriority;
     });
@@ -182,133 +150,197 @@ function MaintenanceRequestList() {
 
   // Mở modal tạo mới
   const handleOpenAdd = () => {
-    setEditingRequest(null);
     setFormData({
-      apartmentCode: "",
-      buildingName: "Tháp A",
-      residentName: "",
-      phone: "",
-      category: "PLUMBING",
+      apartmentId: apartments.length > 0 ? String(apartments[0].id) : "",
+      category: "WATER",
+      priority: "MEDIUM",
       title: "",
       description: "",
-      priority: "MEDIUM",
-      status: "PENDING",
-      assignedTechnician: "",
-      resolutionNotes: "",
     });
     setShowModal(true);
   };
 
-  // Mở modal sửa
-  const handleOpenEdit = (item) => {
-    setEditingRequest(item);
-    setFormData({
-      apartmentCode: item.apartmentCode,
-      buildingName: item.buildingName,
-      residentName: item.residentName,
-      phone: item.phone,
-      category: item.category,
-      title: item.title,
-      description: item.description,
-      priority: item.priority,
-      status: item.status,
-      assignedTechnician: item.assignedTechnician || "",
-      resolutionNotes: item.resolutionNotes || "",
-    });
-    setShowModal(true);
-  };
-
-  // Submit Lưu yêu cầu
-  const handleSubmit = (e) => {
+  // Submit Lưu yêu cầu mới (Admin tạo hộ)
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!formData.apartmentId) {
+      toast.warning("Vui lòng chọn căn hộ báo cáo sự cố!");
+      return;
+    }
     if (!formData.title.trim()) {
       toast.warning("Vui lòng nhập tiêu đề sự cố!");
       return;
     }
 
-    if (editingRequest) {
-      setRequests((prev) =>
-        prev.map((r) =>
-          r.id === editingRequest.id
-            ? {
-                ...r,
-                ...formData,
-                updatedAt: new Date().toLocaleString("vi-VN"),
-              }
-            : r
-        )
-      );
-      toast.success("Cập nhật yêu cầu kỹ thuật thành công!");
-    } else {
-      const nextId = `REQ-${Math.floor(4000 + Math.random() * 900)}`;
-      const newReq = {
-        id: nextId,
-        ...formData,
-        createdAt: new Date().toLocaleString("vi-VN"),
-        updatedAt: new Date().toLocaleString("vi-VN"),
+    setSubmitting(true);
+    try {
+      const payload = {
+        apartmentId: Number(formData.apartmentId),
+        category: formData.category,
+        priority: formData.priority,
+        title: formData.title.trim(),
+        description: formData.description.trim(),
       };
-      setRequests((prev) => [newReq, ...prev]);
-      toast.success("Tiếp nhận yêu cầu kỹ thuật mới thành công!");
+
+      await maintenanceApi.create(payload);
+      toast.success("Tiếp nhận sự cố kỹ thuật mới thành công!");
+      setShowModal(false);
+      loadRequests();
+    } catch (err) {
+      console.error("Lỗi tạo yêu cầu kỹ thuật:", err);
+      toast.error(
+        err.response?.data?.message || "Không thể tạo yêu cầu kỹ thuật"
+      );
+    } finally {
+      setSubmitting(false);
     }
-    setShowModal(false);
   };
 
-  // Cập nhật nhanh trạng thái
-  const handleQuickStatusChange = (req, newStatus) => {
-    setRequests((prev) =>
-      prev.map((r) =>
-        r.id === req.id
-          ? {
-              ...r,
-              status: newStatus,
-              updatedAt: new Date().toLocaleString("vi-VN"),
-              resolutionNotes:
-                newStatus === "COMPLETED"
-                  ? r.resolutionNotes || "Đã hoàn thành và nghiệm thu với chủ hộ."
-                  : r.resolutionNotes,
-            }
-          : r
-      )
-    );
-    setSelectedRequest(null);
-    toast.success(`Đã cập nhật trạng thái yêu cầu ${req.id}!`);
+  // 1. Duyệt / Tiếp nhận yêu cầu
+  const handleApprove = async (req) => {
+    try {
+      await maintenanceApi.approve(req.id);
+      toast.success(`Đã tiếp nhận yêu cầu kỹ thuật #${req.id}!`);
+      if (selectedRequest && selectedRequest.id === req.id) {
+        setSelectedRequest({ ...selectedRequest, status: "APPROVED" });
+      }
+      loadRequests();
+    } catch (err) {
+      console.error("Lỗi tiếp nhận yêu cầu:", err);
+      toast.error(err.response?.data?.message || "Không thể tiếp nhận yêu cầu");
+    }
   };
 
-  // Xóa yêu cầu
-  const handleConfirmDelete = () => {
+  // 2. Từ chối yêu cầu
+  const handleReject = async (req) => {
+    if (!window.confirm(`Bạn có chắc chắn muốn từ chối yêu cầu kỹ thuật #${req.id}?`)) {
+      return;
+    }
+    try {
+      await maintenanceApi.reject(req.id);
+      toast.success(`Đã từ chối yêu cầu #${req.id}!`);
+      if (selectedRequest && selectedRequest.id === req.id) {
+        setSelectedRequest({ ...selectedRequest, status: "REJECTED" });
+      }
+      loadRequests();
+    } catch (err) {
+      console.error("Lỗi từ chối yêu cầu:", err);
+      toast.error(err.response?.data?.message || "Không thể từ chối yêu cầu");
+    }
+  };
+
+  // 3. Bắt đầu xử lý yêu cầu
+  const handleStart = async (req) => {
+    try {
+      await maintenanceApi.startProgress(req.id);
+      toast.success(`Bắt đầu xử lý yêu cầu #${req.id}! Kỹ thuật viên đã tiếp nhận.`);
+      if (selectedRequest && selectedRequest.id === req.id) {
+        setSelectedRequest({ ...selectedRequest, status: "IN_PROGRESS" });
+      }
+      loadRequests();
+    } catch (err) {
+      console.error("Lỗi bắt đầu xử lý:", err);
+      toast.error(err.response?.data?.message || "Không thể chuyển trạng thái");
+    }
+  };
+
+  // 4. Hoàn thành yêu cầu
+  const handleComplete = async (req) => {
+    try {
+      await maintenanceApi.complete(req.id);
+      toast.success(`Yêu cầu #${req.id} đã hoàn thành và nghiệm thu!`);
+      if (selectedRequest && selectedRequest.id === req.id) {
+        setSelectedRequest({
+          ...selectedRequest,
+          status: "COMPLETED",
+          completedAt: new Date().toISOString(),
+        });
+      }
+      loadRequests();
+    } catch (err) {
+      console.error("Lỗi hoàn thành yêu cầu:", err);
+      toast.error(err.response?.data?.message || "Không thể hoàn thành yêu cầu");
+    }
+  };
+
+  // 5. Xóa yêu cầu
+  const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    setRequests((prev) => prev.filter((r) => r.id !== deleteTarget.id));
-    toast.success(`Đã xóa yêu cầu ${deleteTarget.id}!`);
-    setDeleteTarget(null);
+    setDeleting(true);
+    try {
+      await maintenanceApi.delete(deleteTarget.id);
+      toast.success(`Đã xóa yêu cầu kỹ thuật #${deleteTarget.id}!`);
+      if (selectedRequest && selectedRequest.id === deleteTarget.id) {
+        setSelectedRequest(null);
+      }
+      setDeleteTarget(null);
+      loadRequests();
+    } catch (err) {
+      console.error("Lỗi xóa yêu cầu:", err);
+      toast.error(err.response?.data?.message || "Không thể xóa yêu cầu kỹ thuật");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   // Render Category Name
   const getCategoryName = (cat) => {
     switch (cat) {
-      case "PLUMBING":
-        return "Điện nước";
-      case "ELECTRICAL":
+      case "WATER":
+        return "Kỹ thuật nước";
+      case "ELECTRICITY":
         return "Hệ thống điện";
-      case "CARDS":
-        return "Thẻ từ & An ninh";
-      case "CARPENTRY":
-        return "Cửa & Nhôm kính";
+      case "AIR_CONDITIONER":
+        return "Điều hòa & Thông gió";
+      case "INTERNET":
+        return "Mạng & Internet";
+      case "DOOR_LOCK":
+        return "Khóa cửa & An ninh";
+      case "OTHER":
       default:
-        return "Khác";
+        return "Sự cố khác";
     }
   };
 
   // Render Status Badge
   const renderStatusBadge = (st) => {
     switch (st) {
-      case "COMPLETED":
-        return <span className="status-pill success">Đã xong</span>;
-      case "IN_PROGRESS":
-        return <span className="status-pill warning">Đang xử lý</span>;
       case "PENDING":
-        return <span className="status-pill info">Chờ duyệt</span>;
+        return (
+          <span className="status-pill warning">
+            <Clock size={12} /> Chờ tiếp nhận
+          </span>
+        );
+      case "APPROVED":
+        return (
+          <span className="status-pill info">
+            <CheckCircle2 size={12} /> Đã tiếp nhận
+          </span>
+        );
+      case "IN_PROGRESS":
+        return (
+          <span className="status-pill purple">
+            <Wrench size={12} /> Đang xử lý
+          </span>
+        );
+      case "COMPLETED":
+        return (
+          <span className="status-pill success">
+            <CheckCircle2 size={12} /> Đã xong
+          </span>
+        );
+      case "REJECTED":
+        return (
+          <span className="status-pill danger">
+            <XCircle size={12} /> Từ chối
+          </span>
+        );
       case "CANCELLED":
-        return <span className="status-pill danger">Đã hủy</span>;
+        return (
+          <span className="status-pill danger">
+            <X size={12} /> Cư dân hủy
+          </span>
+        );
       default:
         return <span className="status-pill info">{st}</span>;
     }
@@ -317,12 +349,30 @@ function MaintenanceRequestList() {
   // Render Priority Badge
   const renderPriorityBadge = (pr) => {
     switch (pr) {
+      case "URGENT":
+        return (
+          <span className="text-rose-600 font-bold text-xs flex items-center gap-1">
+            ● Khẩn cấp
+          </span>
+        );
       case "HIGH":
-        return <span className="text-rose-600 font-semibold text-xs flex items-center gap-1">● Khẩn cấp</span>;
+        return (
+          <span className="text-amber-700 font-semibold text-xs flex items-center gap-1">
+            ● Ưu tiên cao
+          </span>
+        );
       case "MEDIUM":
-        return <span className="text-amber-600 font-semibold text-xs flex items-center gap-1">● Bình thường</span>;
+        return (
+          <span className="text-stone-700 font-medium text-xs flex items-center gap-1">
+            ● Bình thường
+          </span>
+        );
       case "LOW":
-        return <span className="text-stone-500 font-semibold text-xs flex items-center gap-1">● Thấp</span>;
+        return (
+          <span className="text-stone-500 text-xs flex items-center gap-1">
+            ● Thấp
+          </span>
+        );
       default:
         return pr;
     }
@@ -335,17 +385,14 @@ function MaintenanceRequestList() {
         <div className="table-header-title-box">
           <h1 className="dash-heading-title">Quản Lý Yêu Cầu Kỹ Thuật (Helpdesk)</h1>
           <p className="dash-heading-subtitle">
-            Tiếp nhận báo cáo sự cố điện nước, thiết bị căn hộ và phân công kỹ thuật viên tòa nhà xử lý.
+            Hệ thống tiếp nhận phản ánh điện nước, sự cố căn hộ, phân công kỹ thuật viên và theo dõi tiến độ xử lý.
           </p>
         </div>
         <div className="dash-actions-row">
           <button
             type="button"
             className="btn-secondary"
-            onClick={() => {
-              setLoading(true);
-              setTimeout(() => setLoading(false), 300);
-            }}
+            onClick={loadRequests}
             disabled={loading}
           >
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Làm Mới
@@ -360,53 +407,83 @@ function MaintenanceRequestList() {
       <div className="kpi-cards-grid">
         <div className="kpi-card">
           <div className="kpi-card-head">
-            <span className="kpi-card-title">Chờ Phân Công</span>
-            <div className="kpi-icon-pill text-blue-600 bg-blue-50">
+            <span className="kpi-card-title">Chờ Tiếp Nhận</span>
+            <div
+              className="kpi-icon-pill"
+              style={{
+                backgroundColor: stats.pending > 0 ? "var(--ad-warning-bg)" : undefined,
+                color: stats.pending > 0 ? "var(--ad-warning)" : undefined,
+                border: stats.pending > 0 ? "1px solid var(--ad-warning-border)" : undefined,
+              }}
+            >
               <Clock size={18} />
             </div>
           </div>
-          <div className="kpi-card-number text-blue-700">{stats.pending} Yêu cầu</div>
+          <div
+            className="kpi-card-number"
+            style={{ color: stats.pending > 0 ? "var(--ad-warning)" : undefined }}
+          >
+            {stats.pending}
+          </div>
           <div className="kpi-card-meta">
-            <span className="status-pill info">Cần xử lý ngay</span>
+            <span className="text-xs text-stone-500 font-medium">Yêu cầu mới từ cư dân</span>
           </div>
         </div>
 
         <div className="kpi-card">
           <div className="kpi-card-head">
-            <span className="kpi-card-title">Đang Sửa Chữa</span>
-            <div className="kpi-icon-pill text-amber-600 bg-amber-50">
+            <span className="kpi-card-title">Đang Xử Lý</span>
+            <div
+              className="kpi-icon-pill"
+              style={{
+                backgroundColor: "var(--ad-info-bg)",
+                color: "var(--ad-info)",
+                border: "1px solid var(--ad-info-border)",
+              }}
+            >
               <Wrench size={18} />
             </div>
           </div>
-          <div className="kpi-card-number text-amber-700">{stats.inProgress} Đang làm</div>
+          <div className="kpi-card-number" style={{ color: "var(--ad-info)" }}>
+            {stats.inProgress}
+          </div>
           <div className="kpi-card-meta">
-            <span className="status-pill warning">Kỹ thuật viên tại căn hộ</span>
+            <span className="text-xs text-stone-500 font-medium">Đã tiếp nhận & đang sửa</span>
           </div>
         </div>
 
         <div className="kpi-card">
           <div className="kpi-card-head">
             <span className="kpi-card-title">Đã Hoàn Thành</span>
-            <div className="kpi-icon-pill text-emerald-600 bg-emerald-50">
+            <div
+              className="kpi-icon-pill"
+              style={{
+                backgroundColor: "var(--ad-success-bg)",
+                color: "var(--ad-success)",
+                border: "1px solid var(--ad-success-border)",
+              }}
+            >
               <CheckCircle2 size={18} />
             </div>
           </div>
-          <div className="kpi-card-number text-emerald-700">{stats.completed} Đã xong</div>
+          <div className="kpi-card-number" style={{ color: "var(--ad-success)" }}>
+            {stats.completed}
+          </div>
           <div className="kpi-card-meta">
-            <span className="status-pill success">Nghiệm thu 100%</span>
+            <span className="text-xs text-stone-500 font-medium">Nghiệm thu thành công</span>
           </div>
         </div>
 
         <div className="kpi-card">
           <div className="kpi-card-head">
-            <span className="kpi-card-title">Tỷ Lệ Xử Lý Đúng Hạn</span>
-            <div className="kpi-icon-pill text-stone-700 bg-stone-100">
+            <span className="kpi-card-title">Tổng Yêu Cầu</span>
+            <div className="kpi-icon-pill">
               <AlertCircle size={18} />
             </div>
           </div>
-          <div className="kpi-card-number text-stone-900">96.5%</div>
+          <div className="kpi-card-number">{stats.total}</div>
           <div className="kpi-card-meta">
-            <span className="text-xs text-stone-500">Mục tiêu {">"} 95%</span>
+            <span className="text-xs text-stone-500 font-medium">Toàn bộ hồ sơ sự cố</span>
           </div>
         </div>
       </div>
@@ -415,18 +492,31 @@ function MaintenanceRequestList() {
       <div className="table-section-card">
         <div className="table-toolbar-head">
           <div className="toolbar-controls-cluster">
-            {/* Tìm kiếm */}
-            <div className="table-search-input" style={{ width: 280 }}>
-              <Search size={14} className="text-stone-400" />
+            {/* Ô tìm kiếm hiện đại */}
+            <div className="table-search-input" style={{ width: 290 }}>
+              <Search size={14} className="text-stone-400 shrink-0" />
               <input
                 type="text"
-                placeholder="Tìm mã số, căn hộ, nội dung sự cố..."
+                placeholder="Tìm mã số, căn hộ, cư dân, SĐT, tiêu đề..."
                 value={searchTerm}
                 onChange={(e) => {
                   setSearchTerm(e.target.value);
                   setCurrentPage(0);
                 }}
               />
+              {searchTerm && (
+                <button
+                  type="button"
+                  className="table-search-clear"
+                  title="Xóa tìm kiếm"
+                  onClick={() => {
+                    setSearchTerm("");
+                    setCurrentPage(0);
+                  }}
+                >
+                  <X size={12} />
+                </button>
+              )}
             </div>
 
             {/* Lọc danh mục */}
@@ -438,11 +528,13 @@ function MaintenanceRequestList() {
                 setCurrentPage(0);
               }}
             >
-              <option value="all">Tất cả danh mục</option>
-              <option value="PLUMBING">Điện nước</option>
-              <option value="ELECTRICAL">Hệ thống điện</option>
-              <option value="CARDS">Thẻ từ & An ninh</option>
-              <option value="CARPENTRY">Cửa & Nhôm kính</option>
+              <option value="all">-- Tất cả danh mục --</option>
+              <option value="WATER">Kỹ thuật nước</option>
+              <option value="ELECTRICITY">Hệ thống điện</option>
+              <option value="AIR_CONDITIONER">Điều hòa & Thông gió</option>
+              <option value="INTERNET">Mạng & Internet</option>
+              <option value="DOOR_LOCK">Khóa cửa & An ninh</option>
+              <option value="OTHER">Sự cố khác</option>
             </select>
 
             {/* Lọc trạng thái */}
@@ -454,10 +546,13 @@ function MaintenanceRequestList() {
                 setCurrentPage(0);
               }}
             >
-              <option value="all">Tất cả trạng thái</option>
-              <option value="PENDING">Chờ duyệt</option>
+              <option value="all">-- Tất cả trạng thái --</option>
+              <option value="PENDING">Chờ tiếp nhận</option>
+              <option value="APPROVED">Đã tiếp nhận</option>
               <option value="IN_PROGRESS">Đang xử lý</option>
               <option value="COMPLETED">Đã hoàn thành</option>
+              <option value="REJECTED">Từ chối</option>
+              <option value="CANCELLED">Cư dân hủy</option>
             </select>
 
             {/* Lọc mức độ ưu tiên */}
@@ -469,11 +564,34 @@ function MaintenanceRequestList() {
                 setCurrentPage(0);
               }}
             >
-              <option value="all">Tất cả mức độ</option>
-              <option value="HIGH">Khẩn cấp</option>
+              <option value="all">-- Tất cả mức độ --</option>
+              <option value="URGENT">Khẩn cấp</option>
+              <option value="HIGH">Ưu tiên cao</option>
               <option value="MEDIUM">Bình thường</option>
               <option value="LOW">Thấp</option>
             </select>
+
+            {/* Nút đặt lại bộ lọc */}
+            {(searchTerm ||
+              filterCategory !== "all" ||
+              filterStatus !== "all" ||
+              filterPriority !== "all") && (
+              <button
+                type="button"
+                className="filter-reset-btn"
+                title="Đặt lại toàn bộ bộ lọc"
+                onClick={() => {
+                  setSearchTerm("");
+                  setFilterCategory("all");
+                  setFilterStatus("all");
+                  setFilterPriority("all");
+                  setCurrentPage(0);
+                }}
+              >
+                <RotateCcw size={13} />
+                <span>Đặt lại</span>
+              </button>
+            )}
           </div>
 
           <div className="text-xs text-stone-500 font-medium">
@@ -492,24 +610,31 @@ function MaintenanceRequestList() {
             <div className="empty-icon-shield">
               <Wrench size={26} />
             </div>
-            <div className="empty-state-title">Không có sự cố nào cần xử lý</div>
+            <div className="empty-state-title">Chưa có yêu cầu kỹ thuật nào</div>
             <p className="empty-state-desc">
-              Hệ thống vận hành an toàn, chưa ghi nhận phản ánh kỹ thuật nào từ cư dân.
+              Hệ thống vận hành an toàn, chưa ghi nhận phản ánh sự cố kỹ thuật nào phù hợp với bộ lọc hiện tại.
             </p>
+            <button
+              type="button"
+              className="btn-brand-primary mt-2"
+              onClick={handleOpenAdd}
+            >
+              <Plus size={14} /> Tiếp Nhận Sự Cố Mới
+            </button>
           </div>
         ) : (
           <div className="data-table-responsive">
             <table className="modern-table">
               <thead>
                 <tr>
-                  <th>Mã Yêu Cầu</th>
-                  <th>Căn Hộ Báo Cáo</th>
-                  <th>Nội Dung Sự Cố</th>
+                  <th style={{ width: 85 }}>Mã Yêu Cầu</th>
+                  <th>Căn Hộ & Cư Dân</th>
+                  <th>Tiêu Đề & Nội Dung Sự Cố</th>
                   <th>Danh Mục</th>
                   <th>Mức Độ</th>
-                  <th>Kỹ Thuật Phụ Trách</th>
+                  <th>Thời Gian Gửi</th>
                   <th>Trạng Thái</th>
-                  <th style={{ textAlign: "right" }}>Thao Tác</th>
+                  <th style={{ textAlign: "right", width: 140 }}>Thao Tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -518,55 +643,122 @@ function MaintenanceRequestList() {
                     key={item.id}
                     onClick={() => setSelectedRequest(item)}
                     style={{ cursor: "pointer" }}
-                    className="hover:bg-stone-50 transition-colors"
+                    className="hover:bg-blue-50/40 transition-colors"
                   >
                     <td>
                       <span className="font-mono text-xs font-semibold bg-stone-100 px-2 py-0.5 rounded text-stone-800">
-                        {item.id}
+                        #{item.id}
                       </span>
                     </td>
                     <td>
                       <div className="flex items-center gap-2.5">
                         <div className="apartment-cell">
-                          <span className="apt-badge">{item.apartmentCode}</span>
+                          <span className="apt-badge font-bold">
+                            {item.apartmentCode || `Căn #${item.apartmentId}`}
+                          </span>
                         </div>
                         <div>
-                          <span className="resident-name-title">{item.residentName}</span>
-                          <span className="resident-sub-info">
-                            {item.buildingName} • {item.phone}
+                          <span className="resident-name-title font-semibold text-stone-900">
+                            {item.residentName || "Cư dân căn hộ"}
+                          </span>
+                          <span className="resident-sub-info text-xs text-stone-500">
+                            {item.buildingName ? `${item.buildingName} • ` : ""}
+                            {item.phone || "Chưa có SĐT"}
                           </span>
                         </div>
                       </div>
                     </td>
                     <td>
-                      <span className="resident-name-title">{item.title}</span>
-                      <span className="resident-sub-info line-clamp-1">{item.description}</span>
+                      <span className="resident-name-title font-medium text-stone-900">
+                        {item.title}
+                      </span>
+                      {item.description && (
+                        <span className="resident-sub-info text-xs text-stone-500 line-clamp-1">
+                          {item.description}
+                        </span>
+                      )}
                     </td>
                     <td>
-                      <span className="text-xs font-medium text-stone-700">
+                      <span className="text-xs font-semibold text-stone-800">
                         {getCategoryName(item.category)}
                       </span>
                     </td>
                     <td>{renderPriorityBadge(item.priority)}</td>
                     <td>
-                      <span className="text-xs text-stone-700">
-                        {item.assignedTechnician || <em className="text-stone-400">Chưa phân công</em>}
+                      <span className="text-xs text-stone-500">
+                        {item.createdAt
+                          ? new Date(item.createdAt).toLocaleDateString("vi-VN", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              day: "2-digit",
+                              month: "2-digit",
+                            })
+                          : "--"}
                       </span>
                     </td>
                     <td>{renderStatusBadge(item.status)}</td>
                     <td style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1">
+                        {/* 1. Nếu đang PENDING: nút Tiếp nhận & nút Từ chối */}
+                        {item.status === "PENDING" && (
+                          <>
+                            <button
+                              type="button"
+                              className="table-action-btn text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50"
+                              title="Tiếp nhận yêu cầu"
+                              onClick={() => handleApprove(item)}
+                            >
+                              <Check size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="table-action-btn text-rose-600 hover:text-rose-800 hover:bg-rose-50"
+                              title="Từ chối yêu cầu"
+                              onClick={() => handleReject(item)}
+                            >
+                              <XCircle size={14} />
+                            </button>
+                          </>
+                        )}
+
+                        {/* 2. Nếu đang APPROVED: nút Bắt đầu xử lý */}
+                        {item.status === "APPROVED" && (
+                          <button
+                            type="button"
+                            className="table-action-btn text-blue-600 hover:text-blue-800 hover:bg-blue-50"
+                            title="Bắt đầu xử lý sự cố"
+                            onClick={() => handleStart(item)}
+                          >
+                            <Play size={14} />
+                          </button>
+                        )}
+
+                        {/* 3. Nếu đang IN_PROGRESS: nút Nghiệm thu hoàn thành */}
+                        {item.status === "IN_PROGRESS" && (
+                          <button
+                            type="button"
+                            className="table-action-btn text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50"
+                            title="Nghiệm thu hoàn thành"
+                            onClick={() => handleComplete(item)}
+                          >
+                            <CheckCircle2 size={14} />
+                          </button>
+                        )}
+
+                        {/* Nút Xem chi tiết */}
                         <button
                           type="button"
-                          className="table-action-btn"
-                          title="Chỉnh sửa yêu cầu"
-                          onClick={() => handleOpenEdit(item)}
+                          className="table-action-btn text-stone-600 hover:text-stone-900"
+                          title="Xem chi tiết"
+                          onClick={() => setSelectedRequest(item)}
                         >
-                          <Edit2 size={14} />
+                          <Eye size={14} />
                         </button>
+
+                        {/* Nút Xóa yêu cầu */}
                         <button
                           type="button"
-                          className="table-action-btn text-rose-600 hover:text-rose-700"
+                          className="table-action-btn text-rose-600 hover:text-rose-800 hover:bg-rose-50"
                           title="Xóa yêu cầu"
                           onClick={() => setDeleteTarget(item)}
                         >
@@ -579,7 +771,7 @@ function MaintenanceRequestList() {
               </tbody>
             </table>
 
-            {/* Phân trang */}
+            {/* Phân trang đồng bộ */}
             <ApartmentPagination
               currentPage={currentPage}
               totalPages={totalPages}
@@ -596,19 +788,23 @@ function MaintenanceRequestList() {
       <MaintenanceDetailModal
         request={selectedRequest}
         onClose={() => setSelectedRequest(null)}
-        onQuickStatusChange={handleQuickStatusChange}
+        onApprove={handleApprove}
+        onReject={handleReject}
+        onStartProgress={handleStart}
+        onComplete={handleComplete}
         getCategoryName={getCategoryName}
         getStatusBadge={renderStatusBadge}
         getPriorityBadge={renderPriorityBadge}
       />
 
-      {/* ================= MODAL THÊM / SỬA YÊU CẦU ================= */}
+      {/* ================= MODAL THÊM YÊU CẦU MỚI ================= */}
       <MaintenanceFormModal
         show={showModal}
         onClose={() => setShowModal(false)}
-        editingItem={editingRequest}
         formData={formData}
         setFormData={setFormData}
+        apartments={apartments}
+        submitting={submitting}
         onSubmit={handleSubmit}
       />
 
@@ -617,6 +813,7 @@ function MaintenanceRequestList() {
         target={deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleConfirmDelete}
+        deleting={deleting}
       />
     </div>
   );
