@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Car, X, Info, CheckCircle2, Clock } from "lucide-react";
+import { Car, X, Info } from "lucide-react";
 import { calculateVehicleMonthlyFee } from "../../api/vehicleApi";
 
 export default function ResidentRegisterVehicleModal({
@@ -61,7 +61,7 @@ export default function ResidentRegisterVehicleModal({
               <div>
                 <span className="text-stone-500 block">Đăng ký cho căn hộ:</span>
                 <strong className="text-stone-900 font-bold text-sm">
-                  {apartmentCode} (Căn hộ chính chủ)
+                  {apartmentCode}
                 </strong>
               </div>
               <span className="status-pill status-paid">Xác thực cư dân</span>
@@ -140,51 +140,6 @@ export default function ResidentRegisterVehicleModal({
                     setFormData({ ...formData, color: e.target.value })
                   }
                 />
-              </div>
-            </div>
-
-            {/* Trạng thái gửi yêu cầu (PENDING hoặc ACTIVE theo yêu cầu người dùng) */}
-            <div className="form-field-group">
-              <label className="flex items-center justify-between">
-                <span>Trạng thái gửi yêu cầu</span>
-                <span className="text-[11px] text-stone-500">Tùy chọn quy trình</span>
-              </label>
-              <div className="grid grid-cols-2 gap-2 mt-1">
-                <button
-                  type="button"
-                  className={`p-2.5 rounded-lg border text-left flex items-start gap-2 transition ${
-                    formData.status === "PENDING"
-                      ? "border-amber-500 bg-amber-50/50 text-amber-900"
-                      : "border-stone-200 bg-white hover:bg-stone-50 text-stone-700"
-                  }`}
-                  onClick={() => setFormData({ ...formData, status: "PENDING" })}
-                >
-                  <Clock size={16} className="text-amber-600 mt-0.5 shrink-0" />
-                  <div>
-                    <div className="font-semibold text-xs">Chờ BQL duyệt (PENDING)</div>
-                    <div className="text-[11px] text-stone-500 leading-tight mt-0.5">
-                      Gửi đơn chờ lễ tân/an ninh xét chỗ đỗ
-                    </div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  className={`p-2.5 rounded-lg border text-left flex items-start gap-2 transition ${
-                    formData.status === "ACTIVE"
-                      ? "border-emerald-500 bg-emerald-50/50 text-emerald-900"
-                      : "border-stone-200 bg-white hover:bg-stone-50 text-stone-700"
-                  }`}
-                  onClick={() => setFormData({ ...formData, status: "ACTIVE" })}
-                >
-                  <CheckCircle2 size={16} className="text-emerald-600 mt-0.5 shrink-0" />
-                  <div>
-                    <div className="font-semibold text-xs">Kích hoạt ngay (ACTIVE)</div>
-                    <div className="text-[11px] text-stone-500 leading-tight mt-0.5">
-                      Đăng ký trực tiếp vào hệ thống
-                    </div>
-                  </div>
-                </button>
               </div>
             </div>
 

@@ -15,6 +15,7 @@ import {
   Download,
   Check,
   ShieldCheck,
+  FileSpreadsheet,
 } from "lucide-react";
 import ApartmentPagination from "../../components/common/Pagination";
 import InvoiceDetailModal from "../../components/finance/InvoiceDetailModal";
@@ -74,32 +75,28 @@ function InvoiceList() {
   // QR Modal
   const [qrModalData, setQrModalData] = useState(null);
   const [copiedField, setCopiedField] = useState(null);
+  const [exporting, setExporting] = useState(false);
 
-  // Thống kê nhanh chuẩn xác cho cả hóa đơn trả 1 phần
+  // Thống kê nhanh danh sách hóa đơn
   const stats = useMemo(() => {
     const list = Array.isArray(invoices) ? invoices : [];
     const totalCount = list.length;
     const paidCount = list.filter((i) => i.status === "PAID").length;
     const unpaidCount = list.filter((i) => i.status === "UNPAID").length;
     const overdueCount = list.filter((i) => i.status === "OVERDUE").length;
-    const partialCount = list.filter((i) => i.status === "PARTIALLY_PAID").length;
 
-    // Đã thu: Cộng cả hóa đơn PAID (100%) và số tiền đã nộp (paidAmount) của PARTIALLY_PAID
+    // Đã thu: Cộng tổng tiền các hóa đơn PAID (100%)
     const totalRevenue = list.reduce((sum, i) => {
       const total = Number(i.totalAmount) || 0;
-      const paid = Number(i.paidAmount ?? i.amountPaid ?? 0);
       if (i.status === "PAID") return sum + total;
-      if (i.status === "PARTIALLY_PAID") return sum + paid;
       return sum;
     }, 0);
 
-    // Còn phải thu: Tính đúng số tiền còn nợ lại = Tổng tiền - Đã trả
+    // Còn phải thu: Các hóa đơn chưa thanh toán hoặc quá hạn
     const pendingRevenue = list.reduce((sum, i) => {
       if (i.status === "PAID") return sum;
       const total = Number(i.totalAmount) || 0;
-      const paid = Number(i.paidAmount ?? i.amountPaid ?? 0);
-      const remaining = Math.max(0, total - paid);
-      return sum + remaining;
+      return sum + total;
     }, 0);
 
     return {
@@ -107,7 +104,6 @@ function InvoiceList() {
       paidCount,
       unpaidCount,
       overdueCount,
-      partialCount,
       totalRevenue,
       pendingRevenue,
     };
@@ -135,7 +131,7 @@ function InvoiceList() {
 
   const fetchApartments = useCallback(async () => {
     try {
-      const res = await apartmentApi.getAll({ size: 200 });
+      const res = await apartmentApi.getAll({ size: 500 });
       const raw = res.data;
       const list = Array.isArray(raw)
         ? raw
@@ -216,6 +212,11 @@ function InvoiceList() {
         String(item.status || "").toUpperCase() === filterStatus.toUpperCase();
 
       return matchSearch && matchBuilding && matchStatus;
+    }).sort((a, b) => {
+      const dateB = new Date(b.billingMonth || b.createdAt || 0).getTime();
+      const dateA = new Date(a.billingMonth || a.createdAt || 0).getTime();
+      if (dateB !== dateA) return dateB - dateA;
+      return (b.id || 0) - (a.id || 0);
     });
   }, [invoices, apartments, searchTerm, filterBuilding, filterStatus]);
 
@@ -439,20 +440,77 @@ function InvoiceList() {
     }
   };
 
+  // Xuất file Excel toàn bộ danh sách hóa đơn
+  const handleExportExcel = async () => {
+    try {
+      setExporting(true);
+      const res = await invoiceApi.exportExcel();
+
+      // Kiểm tra dữ liệu rỗng (0 bytes) do Backend chưa restart hoặc trả về rỗng
+      if (!res.data || res.data.size === 0) {
+        toast.error(
+          "File tải về rỗng (0 bytes)! Vui lòng khởi động lại (restart) Backend Spring Boot trong IDE để áp dụng thay đổi API xuất Excel."
+        );
+        return;
+      }
+
+      // Kiểm tra nếu Backend trả về JSON lỗi thay vì file nhị phân Excel
+      if (
+        res.data.type === "application/json" ||
+        (res.data.type && res.data.type.includes("json"))
+      ) {
+        const text = await res.data.text();
+        try {
+          const errObj = JSON.parse(text);
+          toast.error(errObj.message || "Lỗi từ máy chủ khi xuất file Excel!");
+        } catch {
+          toast.error("Lỗi từ máy chủ khi xuất file Excel!");
+        }
+        return;
+      }
+
+      const blob = new Blob([res.data], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute(
+        "download",
+        `Danh_Sach_Hoa_Don_${new Date().toISOString().substring(0, 10)}.xlsx`
+      );
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+      toast.success("Xuất file Excel danh sách hóa đơn thành công!");
+    } catch (err) {
+      console.error("Lỗi xuất file Excel:", err);
+      if (err.response?.data instanceof Blob) {
+        try {
+          const text = await err.response.data.text();
+          const errObj = JSON.parse(text);
+          toast.error(
+            errObj.message ||
+              "Không thể xuất file Excel. Vui lòng kiểm tra lại Backend!"
+          );
+          return;
+        } catch {}
+      }
+      toast.error(
+        err.response?.data?.message ||
+          "Không thể xuất file Excel hóa đơn! Vui lòng kiểm tra Backend đã chạy và được restart chưa."
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
+
   // Render badge trạng thái
   const renderStatusBadge = (status) => {
     switch (status) {
       case "PAID":
         return <span className="status-pill success">Đã thanh toán</span>;
-      case "PARTIALLY_PAID":
-        return (
-          <span
-            className="status-pill warning"
-            style={{ backgroundColor: "#fef3c7", color: "#b45309" }}
-          >
-            Đã trả 1 phần
-          </span>
-        );
       case "UNPAID":
         return <span className="status-pill warning">Chờ thanh toán</span>;
       case "OVERDUE":
@@ -474,6 +532,25 @@ function InvoiceList() {
           </p>
         </div>
         <div className="dash-actions-row">
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={handleExportExcel}
+            disabled={exporting}
+            style={{
+              backgroundColor: "#f0fdf4",
+              borderColor: "#86efac",
+              color: "#15803d",
+              fontWeight: 600,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+            }}
+            title="Xuất toàn bộ danh sách hóa đơn ra file Excel (.xlsx)"
+          >
+            <FileSpreadsheet size={15} className={exporting ? "animate-pulse" : ""} />
+            {exporting ? "Đang xuất..." : "Xuất Excel"}
+          </button>
           <button
             type="button"
             className="btn-secondary"
@@ -529,7 +606,7 @@ function InvoiceList() {
           </div>
           <div className="kpi-card-meta">
             <span className="status-pill warning">
-              {stats.unpaidCount + stats.overdueCount + stats.partialCount} Căn hộ chưa nộp
+              {stats.unpaidCount + stats.overdueCount} Căn hộ chưa nộp
             </span>
           </div>
         </div>
@@ -621,7 +698,6 @@ function InvoiceList() {
             >
               <option value="all">Tất cả trạng thái</option>
               <option value="PAID">Đã thanh toán</option>
-              <option value="PARTIALLY_PAID">Thanh toán 1 phần</option>
               <option value="UNPAID">Chờ thanh toán</option>
               <option value="OVERDUE">Quá hạn nợ</option>
             </select>
@@ -684,13 +760,13 @@ function InvoiceList() {
                   );
                   const facility = Number(item.facilityFee ?? 0);
                   const other = Number(item.otherFee ?? 0);
-                  const elec = Number(item.electricityFee ?? 0);
-                  const water = Number(item.waterFee ?? 0);
-                  const total = Number(
-                    item.totalAmount ?? (service + parking + facility + other + elec + water)
-                  );
+                  const calculatedTotal = service + parking + facility + other;
+                  const total = calculatedTotal > 0 ? calculatedTotal : Number(item.totalAmount ?? 0);
                   const paid = Number(item.paidAmount ?? item.amountPaid ?? 0);
-                  const remaining = Math.max(0, total - paid);
+                  const remaining =
+                    item.remainingAmount != null
+                      ? Number(item.remainingAmount)
+                      : Math.max(0, total - paid);
 
                   const monthDisplay = item.billingMonth
                     ? item.billingMonth.substring(0, 7)
@@ -779,16 +855,6 @@ function InvoiceList() {
                         <span className="font-bold text-sm text-stone-900 font-mono">
                           {total.toLocaleString()} ₫
                         </span>
-                        {item.status === "PARTIALLY_PAID" && (
-                          <div className="text-[11px] font-mono mt-0.5 space-y-0.5">
-                            <span className="block text-emerald-600 font-medium">
-                              Đã nộp: {paid.toLocaleString()} ₫
-                            </span>
-                            <span className="block text-rose-600 font-semibold">
-                              Còn nợ: {remaining.toLocaleString()} ₫
-                            </span>
-                          </div>
-                        )}
                       </td>
                       <td>
                         {renderStatusBadge(item.status)}
@@ -1071,37 +1137,14 @@ function InvoiceList() {
                 >
                   <span>
                     {Number(
-                      qrModalData.remainingAmount ??
-                        qrModalData.totalAmount ??
+                      qrModalData.totalAmount ??
+                        qrModalData.amount ??
+                        qrModalData.remainingAmount ??
                         0
                     ).toLocaleString()}
                   </span>
                   <span style={{ fontSize: "16px", fontWeight: 700 }}>₫</span>
                 </div>
-
-                {Number(qrModalData.paidAmount) > 0 && (
-                  <div
-                    style={{
-                      fontSize: "11px",
-                      color: "#059669",
-                      marginTop: "4px",
-                      display: "flex",
-                      justifyContent: "center",
-                      gap: "10px",
-                    }}
-                  >
-                    <span>
-                      Đã trả trước:{" "}
-                      <strong>
-                        {Number(qrModalData.paidAmount).toLocaleString()} ₫
-                      </strong>
-                    </span>
-                    <span>•</span>
-                    <span style={{ color: "#64748b" }}>
-                      Tổng: {Number(qrModalData.totalAmount).toLocaleString()} ₫
-                    </span>
-                  </div>
-                )}
               </div>
 
               {/* KHUNG MÃ QR - CĂN GIỮA TUYỆT ĐỐI */}

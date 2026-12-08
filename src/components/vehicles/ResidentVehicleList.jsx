@@ -9,7 +9,8 @@ import {
   Clock,
   ShieldAlert,
   AlertCircle,
-  Info
+  Info,
+  Eye
 } from "lucide-react";
 import vehicleApi, { calculateVehicleMonthlyFee } from "../../api/vehicleApi";
 import ResidentRegisterVehicleModal from "./ResidentRegisterVehicleModal";
@@ -234,124 +235,149 @@ export default function ResidentVehicleList({
         </div>
       </div>
 
-      {/* ================= DANH SÁCH THẺ XE (GRID CARDS) ================= */}
-      <div>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-base font-bold text-stone-900">
-            Danh Sách Phương Tiện Đã Đăng Ký ({vehicles.length})
-          </h2>
+      {/* ================= DANH SÁCH PHƯƠNG TIỆN DẠNG BẢNG NGANG ================= */}
+      <div className="table-section-card">
+        <div className="table-toolbar-head">
+          <div className="box-title-group">
+            <h2 className="text-base font-bold text-stone-900">
+              Danh Sách Phương Tiện Đã Đăng Ký ({vehicles.length})
+            </h2>
+            <p>Theo dõi biển số, vị trí đỗ xe, mã thẻ từ RFID và mức phí gửi xe hàng tháng</p>
+          </div>
           <span className="text-xs text-stone-500">
-            Chạm vào thẻ để xem chi tiết
+            Bấm &ldquo;Chi tiết&rdquo; hoặc chạm vào dòng để xem hồ sơ xe
           </span>
         </div>
 
         {loading ? (
-          <div className="surface-box p-10 text-center text-stone-400">
-            <RefreshCw size={24} className="animate-spin mx-auto mb-2 text-stone-500" />
-            Đang tải dữ liệu phương tiện căn hộ...
+          <div className="loading-spinner-box">
+            <div className="spinner-ring" />
+            <span className="loading-text">Đang tải dữ liệu phương tiện căn hộ...</span>
           </div>
         ) : vehicles.length === 0 ? (
-          <div className="surface-box p-12 text-center text-stone-500 space-y-3">
-            <Car size={36} className="mx-auto text-stone-300" />
-            <h3 className="font-semibold text-stone-800">Căn hộ chưa đăng ký phương tiện nào</h3>
-            <p className="text-xs max-w-md mx-auto text-stone-500">
-              Bạn có thể bấm vào nút "Đăng Ký Xe Mới" ở góc trên để gửi thông tin xe máy hoặc ô tô để được cấp thẻ gửi xe vào hầm.
+          <div className="empty-state-box">
+            <div className="empty-icon-shield">
+              <Car size={28} />
+            </div>
+            <div className="empty-state-title">Căn hộ chưa đăng ký phương tiện nào</div>
+            <p className="empty-state-desc">
+              Bạn có thể bấm vào nút &ldquo;Đăng Ký Xe Mới&rdquo; ở góc trên để gửi thông tin xe máy hoặc ô tô để được cấp thẻ gửi xe vào hầm.
             </p>
-            <button
-              type="button"
-              className="btn-brand-primary mx-auto"
-              onClick={() => setShowRegisterModal(true)}
-            >
-              <Plus size={15} /> Đăng Ký Phương Tiện Ngay
-            </button>
+            {canManage && (
+              <button
+                type="button"
+                className="btn-brand-primary mx-auto mt-2"
+                onClick={() => setShowRegisterModal(true)}
+              >
+                <Plus size={15} /> Đăng Ký Phương Tiện Ngay
+              </button>
+            )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {vehicles.map((v) => {
-              const fee = calculateVehicleMonthlyFee(v.vehicleType);
-              const isCar = v.vehicleType === "CAR";
-              const isBike = v.vehicleType === "MOTORBIKE";
-              const isEBike = v.vehicleType === "ELECTRIC_BIKE";
+          <div className="data-table-responsive">
+            <table className="modern-table">
+              <thead>
+                <tr>
+                  <th>Biển số & Loại xe</th>
+                  <th>Vị trí đỗ</th>
+                  <th>Thẻ từ RFID</th>
+                  <th>Phí dịch vụ</th>
+                  <th>Ngày đăng ký</th>
+                  <th>Trạng thái</th>
+                  <th style={{ textAlign: "right" }}>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {vehicles.map((v) => {
+                  const fee = calculateVehicleMonthlyFee(v.vehicleType);
+                  const typeLabel =
+                    v.vehicleType === "CAR"
+                      ? "Ô tô"
+                      : v.vehicleType === "MOTORBIKE"
+                      ? "Xe máy"
+                      : v.vehicleType === "ELECTRIC_BIKE"
+                      ? "Xe đạp điện"
+                      : "Xe đạp";
 
-              return (
-                <div
-                  key={v.id}
-                  className="surface-box p-4 hover:shadow-md transition cursor-pointer relative border border-stone-200 flex flex-col justify-between"
-                  onClick={() => setSelectedDetailVehicle(v)}
-                >
-                  <div>
-                    {/* Header Card: Biển số & Trạng thái */}
-                    <div className="flex items-start justify-between gap-2 mb-3">
-                      <div>
-                        <div className="inline-block border border-stone-800 bg-stone-900 text-white font-mono font-bold px-2.5 py-1 rounded text-sm tracking-wider shadow-sm">
+                  return (
+                    <tr
+                      key={v.id}
+                      onClick={() => setSelectedDetailVehicle(v)}
+                      className="cursor-pointer"
+                    >
+                      <td>
+                        <div className="inline-block border border-stone-800 bg-stone-900 text-white font-mono font-bold px-2.5 py-0.5 rounded text-xs tracking-wider">
                           {v.licensePlate}
                         </div>
-                        <div className="text-xs font-semibold text-stone-800 mt-1.5">
-                          {isCar ? "Ô tô" : isBike ? "Xe máy" : isEBike ? "Xe đạp điện" : "Xe đạp"}{" "}
-                          - {v.brand} {v.color ? `(${v.color})` : ""}
+                        <div className="text-xs font-medium text-stone-700 mt-1">
+                          {typeLabel}
+                          {v.brand ? ` • ${v.brand}` : ""}
+                          {v.color ? ` (${v.color})` : ""}
                         </div>
-                      </div>
-                      <div>{renderStatusBadge(v.status)}</div>
-                    </div>
+                      </td>
 
-                    {/* Chi tiết vị trí & thẻ */}
-                    <div className="space-y-1.5 text-xs py-2 border-t border-stone-100">
-                      <div className="flex justify-between items-center">
-                        <span className="text-stone-500 flex items-center gap-1">
-                          <MapPin size={12} className="text-stone-400" /> Vị trí đỗ:
-                        </span>
-                        <span className="font-medium text-stone-800">
+                      <td className="whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-800">
+                          <MapPin size={13} className="text-stone-400 shrink-0" />
                           {v.parkingSlot || "Chờ BQL cấp"}
                         </span>
-                      </div>
+                      </td>
 
-                      <div className="flex justify-between items-center">
-                        <span className="text-stone-500 flex items-center gap-1">
-                          <CreditCard size={12} className="text-stone-400" /> Thẻ từ RFID:
-                        </span>
-                        <span className="font-mono text-stone-800 font-medium">
+                      <td className="whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 font-mono text-xs text-stone-800 font-medium tabular-nums">
+                          <CreditCard size={13} className="text-stone-400 shrink-0" />
                           {v.cardNumber || "Chưa cấp thẻ"}
                         </span>
-                      </div>
+                      </td>
 
-                      <div className="flex justify-between items-center">
-                        <span className="text-stone-500">Phí dịch vụ:</span>
-                        <span className="font-mono font-bold text-stone-900">
-                          {fee.toLocaleString("vi-VN")} đ / tháng
+                      <td className="whitespace-nowrap">
+                        <span className="font-mono font-bold text-stone-900 text-xs tabular-nums">
+                          {fee.toLocaleString("vi-VN")} ₫
                         </span>
-                      </div>
-                    </div>
+                        <span className="text-[11px] text-stone-400"> / tháng</span>
+                      </td>
 
-                    {/* Lý do từ chối nếu có */}
-                    {v.status === "REJECTED" && v.rejectionReason && (
-                      <div className="mt-2 p-2 bg-rose-50 border border-rose-200 rounded text-[11px] text-rose-700 leading-tight">
-                        <strong>Lý do từ chối:</strong> {v.rejectionReason}
-                      </div>
-                    )}
+                      <td className="whitespace-nowrap text-xs text-stone-600 tabular-nums">
+                        {v.registeredAt
+                          ? new Date(v.registeredAt).toLocaleDateString("vi-VN")
+                          : "Gần đây"}
+                      </td>
 
-                    {/* Cảnh báo PENDING */}
-                    {v.status === "PENDING" && (
-                      <div className="mt-2 p-2 bg-amber-50 border border-amber-200 rounded text-[11px] text-amber-800 flex items-center gap-1.5">
-                        <Clock size={13} className="shrink-0 text-amber-600" />
-                        <span>Hồ sơ đang chờ Lễ tân xét duyệt và phân bổ ô đỗ.</span>
-                      </div>
-                    )}
-                  </div>
+                      <td>
+                        <div className="whitespace-nowrap">{renderStatusBadge(v.status)}</div>
+                        {v.status === "REJECTED" && v.rejectionReason && (
+                          <div
+                            className="text-[11px] text-rose-600 mt-1 max-w-[190px] truncate"
+                            title={v.rejectionReason}
+                          >
+                            Lý do: {v.rejectionReason}
+                          </div>
+                        )}
+                        {v.status === "PENDING" && (
+                          <div className="text-[11px] text-amber-700 mt-1 whitespace-nowrap">
+                            Chờ phân bổ ô đỗ
+                          </div>
+                        )}
+                      </td>
 
-                  <div className="mt-3 pt-2 border-t border-stone-100 flex items-center justify-between text-[11px] text-stone-400">
-                    <span>
-                      Đăng ký:{" "}
-                      {v.registeredAt
-                        ? new Date(v.registeredAt).toLocaleDateString("vi-VN")
-                        : "Gần đây"}
-                    </span>
-                    <span className="text-stone-600 hover:text-stone-900 font-medium underline">
-                      Xem chi tiết &rarr;
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
+                      <td style={{ textAlign: "right" }} className="whitespace-nowrap">
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ padding: "5px 10px", fontSize: 12 }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedDetailVehicle(v);
+                          }}
+                        >
+                          <Eye size={13} /> Chi tiết
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

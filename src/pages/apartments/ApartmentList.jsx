@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback  } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Home,
   Plus,
@@ -43,8 +43,6 @@ function ApartmentList() {
   const [filterStatus, setFilterStatus] = useState("all");
   const [currentPage, setCurrentPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
-  const [totalPages, setTotalPages] = useState(0);
-  const [totalElements, setTotalElements] = useState(0);
 
   // State Modal Chi Tiết Căn Hộ
   const [detailApartment, setDetailApartment] = useState(null);
@@ -160,61 +158,55 @@ function ApartmentList() {
     setError(null);
 
     try {
-      const params = {
-        page: currentPage,
-        size: pageSize,
-      };
-
-      const keyword = searchTerm.trim();
-
-      if (keyword) {
-        params.keyword = keyword;
-      }
-
-      if (
-        filterBuilding !== "" &&
-        filterBuilding !== "all"
-      ) {
-        params.buildingId = filterBuilding;
-      }
-
-      if (
-        filterStatus !== "" &&
-        filterStatus !== "all"
-      ) {
-        params.status = filterStatus;
-      }
-
-      const res = await apartmentApi.getAll(params);
-      console.log("Dữ liệu API căn hộ trả về:", res.data);
-      const resData = res.data;
+      const fetchSize = 500;
+      const firstRes = await apartmentApi.getAll({ page: 0, size: fetchSize });
+      const resData = firstRes.data;
 
       // Xử lý linh hoạt cả 3 kiểu response: Spring Page, Array thuần hoặc bọc ApiResponse
       let items = [];
-      let totalP = 0;
-      let totalE = 0;
-
       if (Array.isArray(resData)) {
         items = resData;
-        totalE = resData.length;
-        totalP = Math.ceil(resData.length / pageSize);
       } else if (resData?.content && Array.isArray(resData.content)) {
-        items = resData.content;
-        totalP = resData.totalPages ?? 0;
-        totalE = resData.totalElements ?? resData.content.length;
+        items = [...resData.content];
+        const apiTotalPages = Number(resData.totalPages || 1);
+        if (apiTotalPages > 1) {
+          const restRequests = [];
+          for (let p = 1; p < apiTotalPages; p += 1) {
+            restRequests.push(apartmentApi.getAll({ page: p, size: fetchSize }));
+          }
+          const restResponses = await Promise.allSettled(restRequests);
+          restResponses.forEach((r) => {
+            if (r.status === "fulfilled" && Array.isArray(r.value?.data?.content)) {
+              items.push(...r.value.data.content);
+            }
+          });
+        }
       } else if (resData?.data && Array.isArray(resData.data)) {
         items = resData.data;
-        totalE = resData.data.length;
-        totalP = Math.ceil(resData.data.length / pageSize);
       } else if (resData?.result && Array.isArray(resData.result)) {
         items = resData.result;
-        totalE = resData.result.length;
-        totalP = Math.ceil(resData.result.length / pageSize);
       }
 
-      setApartments(items);
-      setTotalPages(totalP);
-      setTotalElements(totalE);
+      // Chuẩn hóa và đồng bộ trạng thái thực tế:
+      // Nếu căn hộ có 0 thành viên cư trú (memberCount === 0):
+      // - Nếu ĐÃ CÓ CHỦ SỞ HỮU (ownerName / ownerId): Trạng thái chuẩn là OWNER_NOT_OCCUPIED (Đã mua chưa ở - màu tím).
+      // - Nếu CHƯA CÓ CHỦ SỞ HỮU: Trạng thái chuẩn là AVAILABLE (Còn trống - màu đỏ).
+      const normalizedItems = items.map((apt) => {
+        const count = Number(apt.memberCount || 0);
+        const hasOwner = Boolean(apt.ownerName || apt.ownerId);
+
+        if (count === 0 && apt.status !== "MAINTENANCE") {
+          const expectedStatus = hasOwner ? "OWNER_NOT_OCCUPIED" : "AVAILABLE";
+          if (apt.status !== expectedStatus) {
+            // Tự động đồng bộ cập nhật Backend nếu trạng thái chưa chuẩn
+            apartmentApi.updateStatus(apt.id, expectedStatus).catch(() => {});
+            return { ...apt, status: expectedStatus };
+          }
+        }
+        return apt;
+      });
+
+      setApartments(normalizedItems);
     } catch (error) {
       console.error("Lỗi tải danh sách căn hộ:", error);
 
@@ -224,27 +216,79 @@ function ApartmentList() {
       );
 
       setApartments([]);
-      setTotalPages(0);
-      setTotalElements(0);
     } finally {
       setLoading(false);
     }
-  }, [
-    currentPage,
-    pageSize,
-    searchTerm,
-    filterBuilding,
-    filterStatus,
-  ]);
+  }, []);
 
-  // useEffect(() => {
-  //   loadApartments();
-  // }, [filterBuilding, filterStatus]);
   useEffect(() => {
     loadApartments();
   }, [loadApartments]);
 
-  const displayApartments = apartments
+  const filteredApartments = useMemo(() => {
+    const list = Array.isArray(apartments) ? apartments : [];
+    const keyword = searchTerm.trim().toLowerCase();
+    const selectedBuildingObj =
+      filterBuilding && filterBuilding !== "all"
+        ? buildings.find((b) => String(b.id) === String(filterBuilding))
+        : null;
+    const selectedBuildingName = selectedBuildingObj?.name
+      ? String(selectedBuildingObj.name).trim().toLowerCase()
+      : "";
+
+    return list.filter((item) => {
+      // 1. Lọc theo tòa nhà
+      if (filterBuilding && filterBuilding !== "all") {
+        const matchId =
+          item.buildingId != null && String(item.buildingId) === String(filterBuilding);
+        const matchName =
+          selectedBuildingName &&
+          String(item.buildingName || "").trim().toLowerCase() === selectedBuildingName;
+        if (!matchId && !matchName) return false;
+      }
+
+      // 2. Lọc theo trạng thái
+      if (filterStatus && filterStatus !== "all") {
+        if (String(item.status || "").toUpperCase() !== String(filterStatus).toUpperCase()) {
+          return false;
+        }
+      }
+
+      // 3. Tìm kiếm tức thì client-side (không gọi lại BE, không nháy bảng)
+      if (keyword) {
+        const code = String(item.apartmentCode || item.roomNumber || "").toLowerCase();
+        const building = String(item.buildingName || "").toLowerCase();
+        const floor = item.floorNumber != null ? String(item.floorNumber).toLowerCase() : "";
+        const floorText = floor ? `tầng ${floor}` : "";
+        const owner = String(item.ownerName || "").toLowerCase();
+        const phone = String(item.ownerPhone || item.phone || "").toLowerCase();
+        const desc = String(item.description || "").toLowerCase();
+
+        if (
+          !code.includes(keyword) &&
+          !building.includes(keyword) &&
+          !floor.includes(keyword) &&
+          !floorText.includes(keyword) &&
+          !owner.includes(keyword) &&
+          !phone.includes(keyword) &&
+          !desc.includes(keyword)
+        ) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+  }, [apartments, buildings, searchTerm, filterBuilding, filterStatus]);
+
+  const totalElements = filteredApartments.length;
+  const totalPages = Math.ceil(totalElements / pageSize);
+
+  const displayApartments = useMemo(() => {
+    const safePage = totalPages > 0 ? Math.min(currentPage, totalPages - 1) : 0;
+    const start = safePage * pageSize;
+    return filteredApartments.slice(start, start + pageSize);
+  }, [filteredApartments, currentPage, pageSize, totalPages]);
 
   // load tòa nhà abvc
   useEffect(() => {
@@ -869,25 +913,39 @@ const handleSubmitChangeOwner = async (e) => {
         <div className="table-toolbar-head">
           <div className="toolbar-controls-cluster">
             {/* Tìm kiếm */}
-            <div className="table-search-input">
-              <Search size={14} className="text-stone-400" />
+            <div className="table-search-input" style={{ width: 260 }}>
+              <Search size={14} className="text-stone-400 shrink-0" />
               <input
                 type="text"
-                placeholder="Tìm mã phòng, tầng..."
+                placeholder="Tìm mã phòng, tòa nhà, chủ hộ..."
                 value={searchTerm}
-                onChange={(e) =>{
+                onChange={(e) => {
                   setSearchTerm(e.target.value);
-                  setCurrentPage(0)
+                  setCurrentPage(0);
                 }}
               />
+              {searchTerm && (
+                <button
+                  type="button"
+                  className="table-search-clear"
+                  onClick={() => {
+                    setSearchTerm("");
+                    setCurrentPage(0);
+                  }}
+                  aria-label="Xóa từ khóa tìm kiếm"
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
 
             {/* Lọc tòa nhà */}
             <select
               className="filter-select"
               value={filterBuilding}
-              onChange={(e) =>{ setFilterBuilding(e.target.value);
-                setCurrentPage(0)
+              onChange={(e) => {
+                setFilterBuilding(e.target.value);
+                setCurrentPage(0);
               }}
               required
             >
@@ -903,7 +961,10 @@ const handleSubmitChangeOwner = async (e) => {
             <select
               className="filter-select"
               value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
+              onChange={(e) => {
+                setFilterStatus(e.target.value);
+                setCurrentPage(0);
+              }}
             >
               <option value="all">Tất cả trạng thái</option>
               <option value="AVAILABLE">Còn trống</option>
@@ -930,18 +991,41 @@ const handleSubmitChangeOwner = async (e) => {
             <div className="empty-icon-shield">
               <Home size={26} />
             </div>
-            <div className="empty-state-title">Chưa có dữ liệu căn hộ</div>
+            <div className="empty-state-title">
+              {apartments.length > 0 ? "Không tìm thấy căn hộ phù hợp" : "Chưa có dữ liệu căn hộ"}
+            </div>
             <p className="empty-state-desc">
-              Chưa có căn hộ nào được ghi nhận 
-              Bạn có thể nhấn vào nút <strong>"Thêm Căn Hộ"</strong> để tạo mới dữ liệu lên hệ thống.
+              {apartments.length > 0 ? (
+                "Thử thay đổi từ khóa tìm kiếm hoặc đặt lại bộ lọc tòa nhà / trạng thái."
+              ) : (
+                <>
+                  Chưa có căn hộ nào được ghi nhận. Bạn có thể nhấn vào nút{" "}
+                  <strong>"Thêm Căn Hộ"</strong> để tạo mới dữ liệu lên hệ thống.
+                </>
+              )}
             </p>
-            <button
-              type="button"
-              className="btn-brand-primary mt-2"
-              onClick={handleOpenAdd}
-            >
-              <Plus size={14} /> Thêm Căn Hộ Ngay
-            </button>
+            {apartments.length > 0 ? (
+              <button
+                type="button"
+                className="btn-secondary mt-2"
+                onClick={() => {
+                  setSearchTerm("");
+                  setFilterBuilding("all");
+                  setFilterStatus("all");
+                  setCurrentPage(0);
+                }}
+              >
+                Xóa bộ lọc
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn-brand-primary mt-2"
+                onClick={handleOpenAdd}
+              >
+                <Plus size={14} /> Thêm Căn Hộ Ngay
+              </button>
+            )}
           </div>
         ) : (
           <div className="data-table-responsive">
@@ -1025,7 +1109,13 @@ const handleSubmitChangeOwner = async (e) => {
                       style={{ cursor: "pointer" }}
                       title="Bấm để xem chi tiết căn hộ & thành viên"
                     >
-                      {renderStatusBadge(item.status)}
+                      {renderStatusBadge(
+                        Number(item.memberCount || 0) === 0 && item.status !== "MAINTENANCE"
+                          ? item.ownerName || item.ownerId
+                            ? "OWNER_NOT_OCCUPIED"
+                            : "AVAILABLE"
+                          : item.status
+                      )}
                     </td>
                     <td
                       onClick={() => setDetailApartment(item)}
@@ -1233,19 +1323,51 @@ const handleSubmitChangeOwner = async (e) => {
           setDetailApartment(null);
           handleOpenEdit(apt);
         }}
-        onMemberDeleted={(aptId) => {
+        onMemberDeleted={(aptId, remainingCount, newStatus) => {
+          const isZero = remainingCount === 0;
           setApartments((prev) =>
-            prev.map((apt) =>
-              apt.id === aptId
-                ? { ...apt, memberCount: Math.max(0, (Number(apt.memberCount) || 1) - 1) }
-                : apt
-            )
+            prev.map((apt) => {
+              if (apt.id !== aptId) return apt;
+              const hasOwner = Boolean(apt.ownerName || apt.ownerId);
+              const targetStatus =
+                newStatus ||
+                (isZero
+                  ? hasOwner
+                    ? "OWNER_NOT_OCCUPIED"
+                    : "AVAILABLE"
+                  : apt.status);
+              return {
+                ...apt,
+                memberCount:
+                  remainingCount !== undefined
+                    ? remainingCount
+                    : Math.max(0, (Number(apt.memberCount) || 1) - 1),
+                status: targetStatus,
+              };
+            })
           );
-          setDetailApartment((prev) =>
-            prev && prev.id === aptId
-              ? { ...prev, memberCount: Math.max(0, (Number(prev.memberCount) || 1) - 1) }
-              : prev
-          );
+          setDetailApartment((prev) => {
+            if (!prev || prev.id !== aptId) return prev;
+            const hasOwner = Boolean(prev.ownerName || prev.ownerId);
+            const targetStatus =
+              newStatus ||
+              (isZero
+                ? hasOwner
+                  ? "OWNER_NOT_OCCUPIED"
+                  : "AVAILABLE"
+                : prev.status);
+            return {
+              ...prev,
+              memberCount:
+                remainingCount !== undefined
+                  ? remainingCount
+                  : Math.max(0, (Number(prev.memberCount) || 1) - 1),
+              status: targetStatus,
+            };
+          });
+          setTimeout(() => {
+            loadApartments();
+          }, 300);
         }}
       />
     </div>

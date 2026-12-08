@@ -26,8 +26,10 @@ import {
 import ApartmentPagination from "../../components/common/Pagination";
 import BookingDetailModal from "../../components/facilities/BookingDetailModal";
 import FacilityFormModal from "../../components/facilities/FacilityFormModal";
+import BookingFormModal from "../../components/facilities/BookingFormModal";
 import BookingDeleteModal from "../../components/facilities/BookingDeleteModal";
 import facilityApi from "../../api/facilityApi";
+import residentApi from "../../api/residentApi";
 import { toast } from "react-toastify";
 
 function FacilityBookingList() {
@@ -36,7 +38,12 @@ function FacilityBookingList() {
 
   const [bookings, setBookings] = useState([]);
   const [facilities, setFacilities] = useState([]);
+  const [residents, setResidents] = useState([]);
   const [loading, setLoading] = useState(false);
+
+  // Modal Thêm lịch đặt chỗ mới (Admin)
+  const [showBookingModal, setShowBookingModal] = useState(false);
+  const [submittingBooking, setSubmittingBooking] = useState(false);
 
   // Bộ lọc, tìm kiếm và phân trang
   const [searchTerm, setSearchTerm] = useState("");
@@ -71,9 +78,10 @@ function FacilityBookingList() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [bookRes, facRes] = await Promise.allSettled([
+      const [bookRes, facRes, resRes] = await Promise.allSettled([
         facilityApi.getAllBookings(),
         facilityApi.getAll(),
+        residentApi.getAll({ page: 0, size: 500, status: "ACTIVE" }),
       ]);
 
       if (bookRes.status === "fulfilled") {
@@ -90,6 +98,18 @@ function FacilityBookingList() {
         setFacilities(list);
       } else {
         console.warn("Lỗi tải danh mục tiện ích:", facRes.reason);
+      }
+
+      if (resRes.status === "fulfilled") {
+        const raw = resRes.value?.data;
+        const list = Array.isArray(raw)
+          ? raw
+          : Array.isArray(raw?.content)
+          ? raw.content
+          : Array.isArray(raw?.data)
+          ? raw.data
+          : [];
+        setResidents(list);
       }
     } catch (err) {
       console.error("Lỗi tải dữ liệu tiện ích:", err);
@@ -140,6 +160,11 @@ function FacilityBookingList() {
       }
 
       return matchSearch && matchFacility && matchStatus;
+    }).sort((a, b) => {
+      const dateB = new Date(b.createdAt || b.bookingDate || 0).getTime();
+      const dateA = new Date(a.createdAt || a.bookingDate || 0).getTime();
+      if (dateB !== dateA) return dateB - dateA;
+      return (b.id || 0) - (a.id || 0);
     });
   }, [bookings, searchTerm, filterFacility, filterStatus]);
 
@@ -167,6 +192,43 @@ function FacilityBookingList() {
     currentPage * pageSize,
     (currentPage + 1) * pageSize
   );
+
+  // Submit tạo lịch đặt chỗ mới từ Admin
+  const handleSubmitBooking = async (form, calculation) => {
+    if (!form.residentId) {
+      toast.warning("Vui lòng chọn cư dân đặt chỗ!");
+      return;
+    }
+    if (!form.facilityId) {
+      toast.warning("Vui lòng chọn tiện ích!");
+      return;
+    }
+    if (!calculation.isValidTime) {
+      toast.warning(calculation.message || "Khung giờ đặt không hợp lệ!");
+      return;
+    }
+
+    setSubmittingBooking(true);
+    try {
+      await facilityApi.createBooking({
+        residentId: Number(form.residentId),
+        facilityId: Number(form.facilityId),
+        bookingDate: form.bookingDate,
+        startTime: form.startTime.length === 5 ? `${form.startTime}:00` : form.startTime,
+        endTime: form.endTime.length === 5 ? `${form.endTime}:00` : form.endTime,
+        status: form.status || "CONFIRMED",
+        note: form.note,
+      });
+      toast.success("Tạo lịch đặt chỗ mới thành công!");
+      setShowBookingModal(false);
+      loadData();
+    } catch (err) {
+      console.error("Lỗi tạo lịch đặt chỗ:", err);
+      toast.error(err.response?.data?.message || "Không thể tạo lịch đặt chỗ vào lúc này");
+    } finally {
+      setSubmittingBooking(false);
+    }
+  };
 
   // Mở modal thêm tiện ích
   const handleOpenAddFacility = () => {
@@ -349,11 +411,23 @@ function FacilityBookingList() {
           >
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Làm Mới
           </button>
-          {/* {activeTab === "facilities" && (
-            <button type="button" className="btn-brand-primary" onClick={handleOpenAddFacility}>
+          {activeTab === "bookings" ? (
+            <button
+              type="button"
+              className="btn-brand-primary"
+              onClick={() => setShowBookingModal(true)}
+            >
+              <Plus size={14} /> Thêm Lịch Đặt Chỗ
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn-brand-primary"
+              onClick={handleOpenAddFacility}
+            >
               <Plus size={14} /> Thêm Tiện Ích Mới
             </button>
-          )} */}
+          )}
         </div>
       </div>
 
@@ -475,7 +549,7 @@ function FacilityBookingList() {
             </button>
           </div>
 
-          {/* Nút hành động nhanh bên phải của thanh Tab */}
+          {/* Nút hành động nhanh bên phải của thanh Tab 
           <div className="flex items-center gap-2">
             {activeTab === "facilities" && (
               <button
@@ -487,7 +561,7 @@ function FacilityBookingList() {
                 <Plus size={14} /> Thêm Tiện Ích Mới
               </button>
             )}
-          </div>
+          </div>*/}
         </div>
 
         {/* Thanh tìm kiếm & Bộ lọc hiện đại */}
@@ -867,6 +941,16 @@ function FacilityBookingList() {
         onApprove={handleApprove}
         onReject={handleReject}
         getStatusBadge={renderStatusBadge}
+      />
+
+      {/* ================= MODAL THÊM LỊCH ĐẶT CHỖ MỚI (ADMIN) ================= */}
+      <BookingFormModal
+        show={showBookingModal}
+        onClose={() => setShowBookingModal(false)}
+        facilities={facilities}
+        residents={residents}
+        onSubmit={handleSubmitBooking}
+        submitting={submittingBooking}
       />
 
       {/* ================= MODAL THÊM / SỬA TIỆN ÍCH ================= */}

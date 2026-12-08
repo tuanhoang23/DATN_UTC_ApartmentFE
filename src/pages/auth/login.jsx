@@ -54,9 +54,8 @@ function Login() {
           navigate("/admin");
         } else if (role === "RESIDENT" || role === "ROLE_RESIDENT") {
           navigate("/resident");
-        // } else if (role === "SECURITY" || role === "ROLE_SECURITY") {
-        //   navigate("/security");
-        // } 
+        } else if (role === "SECURITY" || role === "ROLE_SECURITY") {
+          navigate("/security");
         } else {
           localStorage.removeItem("token");
           console.error("Role không hợp lệ:", role);

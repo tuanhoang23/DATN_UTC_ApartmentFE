@@ -30,6 +30,8 @@ export default function ProtectedRoute({ allowedRoles = [] }) {
         return <Navigate to="/admin" replace />;
       } else if (userRole === "RESIDENT") {
         return <Navigate to="/resident" replace />;
+      } else if (userRole === "SECURITY") {
+        return <Navigate to="/security" replace />;
       }
       return <Navigate to="/login" replace />;
     }

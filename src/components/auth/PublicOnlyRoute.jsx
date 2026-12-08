@@ -15,6 +15,8 @@ export default function PublicOnlyRoute() {
       return <Navigate to="/admin" replace />;
     } else if (role === "RESIDENT") {
       return <Navigate to="/resident" replace />;
+    } else if (role === "SECURITY") {
+      return <Navigate to="/security" replace />;
     }
   }
 

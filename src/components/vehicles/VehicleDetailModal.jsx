@@ -1,16 +1,12 @@
 import React from "react";
 import {
   Car,
-  Home,
-  CreditCard,
-  MapPin,
-  AlertCircle,
   CheckCircle2,
   Clock,
   ShieldCheck,
   ShieldAlert,
+  AlertCircle,
   Edit2,
-  Trash2,
   X
 } from "lucide-react";
 import { calculateVehicleMonthlyFee } from "../../api/vehicleApi";
@@ -58,241 +54,241 @@ export default function VehicleDetailModal({
     }
   };
 
-  const renderVehicleTypeLabel = (type) => {
+  const renderVehicleTypeBadge = (type) => {
     switch (type) {
       case "CAR":
-        return "Xe Ô tô";
+        return <span className="status-pill info">Xe Ô tô</span>;
       case "MOTORBIKE":
-        return "Xe máy";
+        return <span className="status-pill success">Xe máy</span>;
       case "ELECTRIC_BIKE":
-        return "Xe đạp điện";
+        return <span className="status-pill purple">Xe đạp điện</span>;
       case "BICYCLE":
-        return "Xe đạp";
+        return <span className="status-pill">Xe đạp</span>;
       default:
-        return type;
+        return <span className="status-pill">{type || "Khác"}</span>;
     }
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay" onClick={() => onClose()}>
       <div
         className="modal-dialog"
         onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: 580 }}
+        style={{ maxWidth: 560 }}
       >
         <div className="modal-header">
           <div className="flex items-center gap-2">
             <Car size={18} className="text-stone-800" />
-            <h3 className="font-semibold text-base text-stone-900">Chi Tiết Hồ Sơ Phương Tiện</h3>
+            <h3 className="font-semibold text-base text-stone-900">
+              Chi Tiết Hồ Sơ Phương Tiện
+            </h3>
           </div>
           <button
             type="button"
             className="table-action-btn"
-            onClick={onClose}
+            onClick={() => onClose()}
           >
             <X size={16} />
           </button>
         </div>
 
-        <div className="modal-body space-y-4">
-          {/* Header Card với Biển số xe & Trạng thái */}
-          <div className="p-4 bg-stone-50 border border-stone-200 rounded-xl flex items-center justify-between">
-            <div>
-              <div className="text-xs text-stone-500 font-medium mb-1">BIỂN SỐ ĐĂNG KÝ</div>
-              <div className="inline-block border-2 border-stone-800 bg-white px-3 py-1 rounded font-mono font-bold text-lg text-stone-900 tracking-wider shadow-sm">
-                {vehicle.licensePlate}
+        <div className="modal-body">
+          {/* Header Profile Badge */}
+          <div className="p-4 bg-stone-50 border border-stone-200 rounded-xl flex items-center gap-3.5 mb-4">
+            <div className="flex-1">
+              <div className="flex items-center justify-between">
+                <h4 className="font-bold text-base text-stone-900 font-mono tracking-wider">
+                  {vehicle.licensePlate}
+                </h4>
+                {renderStatusBadge(vehicle.status)}
               </div>
-            </div>
-            <div className="text-right">
-              <div className="text-xs text-stone-500 font-medium mb-1.5">TRẠNG THÁI HIỆN TẠI</div>
-              {renderStatusBadge(vehicle.status)}
+              <div className="flex items-center justify-between mt-2 pt-2 border-t border-stone-200/80">
+                <label style={{ marginRight: "8px" }}>Loại phương tiện</label>
+                {renderVehicleTypeBadge(vehicle.vehicleType)}
+              </div>
             </div>
           </div>
 
-          {/* Cảnh báo lý do từ chối nếu có */}
-          {vehicle.status === "REJECTED" && vehicle.rejectionReason && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800">
-              <div className="font-semibold mb-0.5 flex items-center gap-1.5">
-                <AlertCircle size={14} /> Lý do từ chối đăng ký:
+          {/* Hãng xe & Màu sắc */}
+          <div className="form-grid-2">
+            <div className="form-field-group">
+              <label>Hãng Xe & Nhãn Hiệu</label>
+              <div className="form-control-input bg-stone-50 flex items-center gap-2 text-stone-800">
+                <span>{vehicle.brand || "--"}</span>
               </div>
-              <div className="leading-relaxed">{vehicle.rejectionReason}</div>
             </div>
-          )}
-
-          {/* Grid thông tin kỹ thuật phương tiện */}
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <div className="p-3 bg-stone-50 border border-stone-100 rounded-lg">
-              <span className="text-stone-500 block mb-1">Loại phương tiện</span>
-              <strong className="text-stone-800 font-medium text-sm">
-                {renderVehicleTypeLabel(vehicle.vehicleType)}
-              </strong>
-            </div>
-
-            <div className="p-3 bg-stone-50 border border-stone-100 rounded-lg">
-              <span className="text-stone-500 block mb-1">Hãng xe & Màu sắc</span>
-              <strong className="text-stone-800 font-medium text-sm">
-                {vehicle.brand || "Chưa cập nhật"} {vehicle.color ? `(${vehicle.color})` : ""}
-              </strong>
-            </div>
-
-            <div className="p-3 bg-stone-50 border border-stone-100 rounded-lg">
-              <span className="text-stone-500 block mb-1 flex items-center gap-1">
-                <MapPin size={12} className="text-stone-400" /> Vị trí đỗ chỉ định
-              </span>
-              <strong className="text-stone-800 font-medium text-sm">
-                {vehicle.parkingSlot || "Chưa phân bổ"}
-              </strong>
-            </div>
-
-            <div className="p-3 bg-stone-50 border border-stone-100 rounded-lg">
-              <span className="text-stone-500 block mb-1 flex items-center gap-1">
-                <CreditCard size={12} className="text-stone-400" /> Mã thẻ từ RFID
-              </span>
-              <strong className="font-mono text-stone-800 text-sm">
-                {vehicle.cardNumber || "Chưa cấp thẻ"}
-              </strong>
+            <div className="form-field-group">
+              <label>Màu Sắc Phương Tiện</label>
+              <div className="form-control-input bg-stone-50 flex items-center gap-2 text-stone-800">
+                <span>{vehicle.color || "--"}</span>
+              </div>
             </div>
           </div>
 
-          {/* Thông tin Căn hộ & Chủ xe */}
-          <div className="p-3.5 border border-stone-200 rounded-xl space-y-2.5 text-xs">
-            <h4 className="font-bold text-stone-900 flex items-center gap-1.5">
-              <Home size={14} className="text-blue-600" /> Thông tin Căn Hộ & Chủ Sở Hữu
-            </h4>
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <div>
-                <span className="text-stone-500 block">Căn hộ:</span>
-                <span className="font-semibold text-stone-800">
-                  {vehicle.apartmentCode} ({vehicle.buildingName || "Tòa nhà"})
+          {/* Vị trí đỗ & Mã thẻ RFID */}
+          <div className="form-grid-2">
+            <div className="form-field-group">
+              <label>Vị Trí Đỗ Chỉ Định</label>
+              <div className="form-control-input bg-stone-50 flex items-center gap-2 text-stone-800">
+                <span>{vehicle.parkingSlot || "Phân luồng tự do"}</span>
+              </div>
+            </div>
+            <div className="form-field-group">
+              <label>Mã Thẻ Từ RFID</label>
+              <div className="form-control-input bg-stone-50 flex items-center gap-2 font-mono text-stone-800">
+                <span>{vehicle.cardNumber || "Chưa cấp thẻ"}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Căn hộ & Chủ sở hữu */}
+          <div className="form-grid-2">
+            <div className="form-field-group">
+              <label>Căn Hộ Lưu Trú</label>
+              <div className="form-control-input bg-stone-50 flex items-center gap-2 text-stone-800">
+                <span>
+                  {vehicle.apartmentCode || "--"}{" "}
+                  {vehicle.buildingName ? `(${vehicle.buildingName})` : ""}
                 </span>
               </div>
-              <div>
-                <span className="text-stone-500 block">Chủ sở hữu:</span>
-                <span className="font-semibold text-stone-800">{vehicle.residentName}</span>
+            </div>
+            <div className="form-field-group">
+              <label>Chủ Phương Tiện</label>
+              <div className="form-control-input bg-stone-50 flex items-center gap-2 text-stone-800">
+                <span className="truncate">{vehicle.residentName || "--"}</span>
               </div>
-              <div>
-                <span className="text-stone-500 block">Số điện thoại liên lạc:</span>
-                <span className="font-medium text-stone-800">{vehicle.residentPhone || "--"}</span>
+            </div>
+          </div>
+
+          {/* Số điện thoại & Ngày đăng ký */}
+          <div className="form-grid-2">
+            <div className="form-field-group">
+              <label>Số Điện Thoại Liên Hệ</label>
+              <div className="form-control-input bg-stone-50 flex items-center gap-2 text-stone-800 font-mono">
+                <span>{vehicle.residentPhone || "--"}</span>
               </div>
-              <div>
-                <span className="text-stone-500 block">Ngày gửi yêu cầu:</span>
-                <span className="font-medium text-stone-800">
+            </div>
+            <div className="form-field-group">
+              <label>Ngày Đăng Ký</label>
+              <div className="form-control-input bg-stone-50 flex items-center gap-2 text-stone-800">
+                <span>
                   {vehicle.registeredAt
-                    ? new Date(vehicle.registeredAt).toLocaleDateString("vi-VN", {
-                        day: "2-digit",
-                        month: "2-digit",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })
+                    ? vehicle.registeredAt.substring(0, 10)
                     : "--"}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Phí gửi xe hàng tháng */}
-          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between text-xs">
-            <div>
-              <span className="text-emerald-800 font-semibold block">Đơn giá gửi xe tháng quy định:</span>
-              <span className="text-emerald-600 text-[11px]">Được tự động tính vào hóa đơn dịch vụ căn hộ</span>
+          {/* Phí gửi xe & Trạng thái */}
+          <div className="form-grid-2">
+            <div className="form-field-group">
+              <label>Phí Gửi Xe Hàng Tháng</label>
+              <div className="form-control-input bg-stone-50 flex items-center gap-2 font-mono font-bold text-stone-900">
+                <span>{fee.toLocaleString("vi-VN")} ₫ / tháng</span>
+              </div>
             </div>
-            <div className="font-mono font-bold text-emerald-800 text-base">
-              {fee.toLocaleString("vi-VN")} đ / tháng
+            <div className="form-field-group">
+              <label>Trạng Thái</label>
+              <div className="form-control-input bg-stone-50 flex items-center">
+                {vehicle.status === "ACTIVE" ? (
+                  <span>Đang hoạt động (Active)</span>
+                ) : vehicle.status === "PENDING" ? (
+                  <span>Chờ xét duyệt (Pending)</span>
+                ) : vehicle.status === "INACTIVE" ? (
+                  <span>Tạm khóa thẻ (Inactive)</span>
+                ) : vehicle.status === "REJECTED" ? (
+                  <span>Bị từ chối (Rejected)</span>
+                ) : (
+                  <span>{vehicle.status || "Chưa xác định"}</span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Ghi chú & Tình trạng hồ sơ */}
+          <div className="form-field-group">
+            <label>Ghi Chú & Tình Trạng Hồ Sơ</label>
+            <div className="p-3 bg-stone-50 border border-stone-200 rounded-lg text-xs text-stone-600 min-h-[60px]">
+              {vehicle.status === "REJECTED" && vehicle.rejectionReason
+                ? `Lý do từ chối: ${vehicle.rejectionReason}`
+                : vehicle.notes ||
+                  vehicle.description ||
+                  "Không có ghi chú nào cho phương tiện này."}
             </div>
           </div>
         </div>
 
-        {/* Modal Actions */}
-        {readOnly ? (
-          <div className="modal-footer flex justify-end">
+        {/* Modal Footer */}
+        <div className="modal-footer">
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => onClose()}
+          >
+            Đóng
+          </button>
+          {!readOnly && vehicle.status === "PENDING" && onOpenStatus && (
+            <>
+              <button
+                type="button"
+                className="btn-brand-primary bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white"
+                onClick={() => {
+                  onClose();
+                  onOpenStatus(vehicle, "APPROVE");
+                }}
+              >
+                <CheckCircle2 size={13} /> Phê duyệt xe
+              </button>
+              <button
+                type="button"
+                className="btn-secondary text-rose-600 hover:bg-rose-50"
+                onClick={() => {
+                  onClose();
+                  onOpenStatus(vehicle, "REJECT");
+                }}
+              >
+                <AlertCircle size={13} /> Từ chối
+              </button>
+            </>
+          )}
+          {!readOnly && vehicle.status === "ACTIVE" && onOpenStatus && (
             <button
               type="button"
-              className="btn-secondary text-xs px-4 py-1.5"
-              onClick={onClose}
+              className="btn-secondary text-amber-600 hover:bg-amber-50"
+              onClick={() => {
+                onClose();
+                onOpenStatus(vehicle, "LOCK");
+              }}
             >
-              Đóng
+              <ShieldAlert size={13} /> Khóa thẻ
             </button>
-          </div>
-        ) : (
-          <div className="modal-footer justify-between">
-            <div className="flex items-center gap-2">
-              {vehicle.status === "PENDING" && (
-                <>
-                  <button
-                    type="button"
-                    className="btn-brand-primary bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white text-xs px-3 py-1.5"
-                    onClick={() => {
-                      onClose();
-                      onOpenStatus(vehicle, "APPROVE");
-                    }}
-                  >
-                    <CheckCircle2 size={13} className="inline mr-1" /> Duyệt xe
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-secondary text-rose-600 hover:bg-rose-50 text-xs px-3 py-1.5"
-                    onClick={() => {
-                      onClose();
-                      onOpenStatus(vehicle, "REJECT");
-                    }}
-                  >
-                    <AlertCircle size={13} className="inline mr-1" /> Từ chối
-                  </button>
-                </>
-              )}
-
-              {vehicle.status === "ACTIVE" && (
-                <button
-                  type="button"
-                  className="btn-secondary text-amber-600 hover:bg-amber-50 text-xs px-3 py-1.5"
-                  onClick={() => {
-                    onClose();
-                    onOpenStatus(vehicle, "LOCK");
-                  }}
-                >
-                  <ShieldAlert size={13} className="inline mr-1" /> Khóa thẻ
-                </button>
-              )}
-
-              {vehicle.status === "INACTIVE" && (
-                <button
-                  type="button"
-                  className="btn-brand-primary bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white text-xs px-3 py-1.5"
-                  onClick={() => {
-                    onClose();
-                    onOpenStatus(vehicle, "UNLOCK");
-                  }}
-                >
-                  <ShieldCheck size={13} className="inline mr-1" /> Mở khóa thẻ
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                className="btn-secondary text-xs px-3 py-1.5"
-                onClick={() => {
-                  onClose();
-                  onOpenEdit(vehicle);
-                }}
-              >
-                <Edit2 size={13} className="inline mr-1" /> Sửa
-              </button>
-              <button
-                type="button"
-                className="btn-secondary text-rose-600 hover:bg-rose-50 text-xs px-3 py-1.5"
-                onClick={() => {
-                  onClose();
-                  onOpenDelete(vehicle);
-                }}
-              >
-                <Trash2 size={13} className="inline mr-1" /> Xóa
-              </button>
-            </div>
-          </div>
-        )}
+          )}
+          {!readOnly && vehicle.status === "INACTIVE" && onOpenStatus && (
+            <button
+              type="button"
+              className="btn-brand-primary bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white"
+              onClick={() => {
+                onClose();
+                onOpenStatus(vehicle, "UNLOCK");
+              }}
+            >
+              <ShieldCheck size={13} /> Mở khóa thẻ
+            </button>
+          )}
+          {!readOnly && onOpenEdit && (
+            <button
+              type="button"
+              className="btn-brand-primary"
+              onClick={() => {
+                onClose();
+                onOpenEdit(vehicle);
+              }}
+            >
+              <Edit2 size={13} /> Chỉnh sửa hồ sơ
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

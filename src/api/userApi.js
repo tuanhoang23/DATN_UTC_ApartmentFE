@@ -21,6 +21,11 @@ export const userApi = {
     return axiosClient.put(`/v1/user/update/${id}`, data);
   },
 
+  // Lấy hồ sơ tài khoản đang đăng nhập (mọi vai trò)
+  getMyProfile: () => {
+    return axiosClient.get("/v1/user/profile");
+  },
+
   // Đổi mật khẩu
   updatePassword: (data) => {
     return axiosClient.put("/v1/user/update/pwd/", data);

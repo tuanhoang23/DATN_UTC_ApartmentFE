@@ -61,7 +61,7 @@ export default function AdminOverview({ setActiveMenu, setShowNoticeModal }) {
     return `${Number(val).toLocaleString("vi-VN")} ₫`;
   };
 
-  // 4 Thẻ thống kê chuẩn giao diện cũ với số liệu được tính từ Backend
+
   const statsList = useMemo(() => {
     if (!data) return [];
 
@@ -109,7 +109,7 @@ export default function AdminOverview({ setActiveMenu, setShowNoticeModal }) {
     ];
   }, [data]);
 
-  // Biểu đồ 12 tháng từ BE
+
   const { chartData, maxChartVal } = useMemo(() => {
     const defaultMonths = Array.from({ length: 12 }, (_, i) => ({
       month: `T${i + 1}`,
@@ -175,13 +175,13 @@ export default function AdminOverview({ setActiveMenu, setShowNoticeModal }) {
           </p>
         </div>
         <div className="dash-actions-row">
-          <button
+          {/* <button
             type="button"
             className="btn-secondary"
             onClick={() => window.print()}
           >
             <Download size={14} /> Xuất Báo Cáo
-          </button>
+          </button> */}
           <button
             type="button"
             className="btn-brand-primary"
@@ -350,7 +350,7 @@ export default function AdminOverview({ setActiveMenu, setShowNoticeModal }) {
         </div>
       </div>
 
-      {/* Bảng hoạt động & Hóa đơn gần đây (10 bản ghi mới nhất từ BE) */}
+      {/* Bảng hoạt động & Hóa đơn gần đây */}
       <section className="table-section-card">
         <div className="table-toolbar-head">
           <div className="box-title-group">

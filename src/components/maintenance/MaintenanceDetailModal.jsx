@@ -22,6 +22,7 @@ export default function MaintenanceDetailModal({
   getCategoryName,
   getStatusBadge,
   getPriorityBadge,
+  readOnly = false,
 }) {
   if (!request) return null;
 
@@ -169,46 +170,48 @@ export default function MaintenanceDetailModal({
             Đóng
           </button>
 
-          <div className="flex items-center gap-2">
-            {request.status === "PENDING" && (
-              <>
-                <button
-                  type="button"
-                  className="btn-secondary text-rose-600 border-rose-200 hover:bg-rose-50"
-                  onClick={() => onReject(request)}
-                >
-                  <XCircle size={14} /> Từ Chối
-                </button>
+          {!readOnly && (
+            <div className="flex items-center gap-2">
+              {request.status === "PENDING" && onApprove && onReject && (
+                <>
+                  <button
+                    type="button"
+                    className="btn-secondary text-rose-600 border-rose-200 hover:bg-rose-50"
+                    onClick={() => onReject(request)}
+                  >
+                    <XCircle size={14} /> Từ Chối
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-brand-primary"
+                    onClick={() => onApprove(request)}
+                  >
+                    <CheckCircle2 size={14} /> Tiếp Nhận Xử Lý
+                  </button>
+                </>
+              )}
+
+              {request.status === "APPROVED" && onStartProgress && (
                 <button
                   type="button"
                   className="btn-brand-primary"
-                  onClick={() => onApprove(request)}
+                  onClick={() => onStartProgress(request)}
                 >
-                  <CheckCircle2 size={14} /> Tiếp Nhận Xử Lý
+                  <Play size={14} /> Bắt Đầu Xử Lý Sự Cố
                 </button>
-              </>
-            )}
+              )}
 
-            {request.status === "APPROVED" && (
-              <button
-                type="button"
-                className="btn-brand-primary"
-                onClick={() => onStartProgress(request)}
-              >
-                <Play size={14} /> Bắt Đầu Xử Lý Sự Cố
-              </button>
-            )}
-
-            {request.status === "IN_PROGRESS" && (
-              <button
-                type="button"
-                className="btn-brand-primary bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white"
-                onClick={() => onComplete(request)}
-              >
-                <CheckCircle2 size={14} /> Nghiệm Thu Hoàn Thành
-              </button>
-            )}
-          </div>
+              {request.status === "IN_PROGRESS" && onComplete && (
+                <button
+                  type="button"
+                  className="btn-brand-primary bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white"
+                  onClick={() => onComplete(request)}
+                >
+                  <CheckCircle2 size={14} /> Nghiệm Thu Hoàn Thành
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

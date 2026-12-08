@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect } from "react";
-import { X, Calculator, CreditCard, Sparkles } from "lucide-react";
+import { X, Calculator, CreditCard, Sparkles, Building2, Home, CheckCircle2, Search } from "lucide-react";
 import vehicleApi, { calculateVehicleMonthlyFee } from "../../api/vehicleApi";
 import invoiceApi from "../../api/invoiceApi";
 import extraFeeApi from "../../api/extraFeeApi";
@@ -15,6 +15,10 @@ export default function InvoiceFormModal({
   apartments = [],
   submitting = false,
 }) {
+  const [selectedBuilding, setSelectedBuilding] = useState("all");
+  const [onlyOccupied, setOnlyOccupied] = useState(true);
+  const [searchApartmentTerm, setSearchApartmentTerm] = useState("");
+  const [showApartmentDropdown, setShowApartmentDropdown] = useState(false);
   const [loadingAutoFees, setLoadingAutoFees] = useState(false);
   const [parkingFeeStatus, setParkingFeeStatus] = useState(editingItem ? "SAVED" : null);
   const [facilityFeeStatus, setFacilityFeeStatus] = useState(editingItem ? "SAVED" : null);
@@ -23,6 +27,14 @@ export default function InvoiceFormModal({
 
   useEffect(() => {
     if (show) {
+      if (editingItem && formData.buildingName) {
+        setSelectedBuilding(formData.buildingName);
+      } else {
+        setSelectedBuilding("all");
+        setOnlyOccupied(true);
+      }
+      setSearchApartmentTerm("");
+      setShowApartmentDropdown(false);
       setParkingFeeStatus(editingItem ? "SAVED" : null);
       setFacilityFeeStatus(editingItem ? "SAVED" : null);
       setOtherFeeStatus(editingItem ? "SAVED" : null);
@@ -68,18 +80,95 @@ export default function InvoiceFormModal({
     return list;
   }, [buildings, apartments]);
 
-  // 2. Danh sách căn hộ hiển thị trong dropdown theo tòa nhà đã chọn (lọc trực tiếp trong bộ nhớ)
+  // Đếm số căn hộ đang có người ở (chính chủ hoặc khách thuê)
+  const occupiedCount = useMemo(() => {
+    if (!Array.isArray(apartments)) return 0;
+    return apartments.filter(
+      (a) => a.status === "OWNER_OCCUPIED" || a.status === "RENTED"
+    ).length;
+  }, [apartments]);
+
+  // Gợi ý kết quả tìm kiếm nhanh khi gõ vào ô tìm kiếm
+  const searchResults = useMemo(() => {
+    if (!searchApartmentTerm.trim() || !Array.isArray(apartments)) return [];
+    const kw = searchApartmentTerm.trim().toLowerCase();
+    return apartments
+      .filter((apt) => {
+        if (onlyOccupied) {
+          const isOccupied = apt.status === "OWNER_OCCUPIED" || apt.status === "RENTED";
+          if (!isOccupied) return false;
+        }
+        const code = (apt.apartmentCode || apt.code || apt.roomNumber || "").toLowerCase();
+        const bName = (apt.buildingName || "").toLowerCase();
+        const owner = (apt.ownerName || apt.residentName || "").toLowerCase();
+        const floor = apt.floorNumber ? String(apt.floorNumber) : "";
+        const phone = (apt.phone || "").toLowerCase();
+
+        return (
+          code.includes(kw) ||
+          bName.includes(kw) ||
+          owner.includes(kw) ||
+          floor === kw ||
+          `tầng ${floor}`.includes(kw) ||
+          phone.includes(kw)
+        );
+      })
+      .slice(0, 6);
+  }, [apartments, searchApartmentTerm, onlyOccupied]);
+
+  // 2. Danh sách căn hộ hiển thị trong dropdown theo Tòa nhà, Trạng thái có người ở và Từ khóa tìm kiếm
   const displayApartments = useMemo(() => {
-    if (!formData?.buildingName) {
-      return apartments || [];
-    }
-    const selectedName = formData.buildingName.trim().toLowerCase();
-    return (apartments || []).filter(
-      (a) =>
-        a.buildingName &&
-        a.buildingName.trim().toLowerCase() === selectedName
-    );
-  }, [apartments, formData?.buildingName]);
+    if (!Array.isArray(apartments)) return [];
+    return apartments.filter((apt) => {
+      // Lọc trạng thái có người ở
+      const isOccupied =
+        apt.status === "OWNER_OCCUPIED" || apt.status === "RENTED";
+      if (onlyOccupied && !isOccupied) return false;
+
+      // Lọc theo từ khóa tìm kiếm nhanh
+      if (searchApartmentTerm.trim()) {
+        const kw = searchApartmentTerm.trim().toLowerCase();
+        const code = (apt.apartmentCode || apt.code || apt.roomNumber || "").toLowerCase();
+        const bName = (apt.buildingName || "").toLowerCase();
+        const owner = (apt.ownerName || apt.residentName || "").toLowerCase();
+        const floor = apt.floorNumber ? String(apt.floorNumber) : "";
+        const phone = (apt.phone || "").toLowerCase();
+        const match =
+          code.includes(kw) ||
+          bName.includes(kw) ||
+          owner.includes(kw) ||
+          floor === kw ||
+          `tầng ${floor}`.includes(kw) ||
+          phone.includes(kw);
+        if (!match) return false;
+      }
+
+      // Lọc theo tòa nhà đã chọn
+      const filterB =
+        selectedBuilding !== "all"
+          ? selectedBuilding
+          : (formData?.buildingName && formData.buildingName !== "all" ? formData.buildingName : null);
+
+      if (filterB) {
+        const selectedName = filterB.trim().toLowerCase();
+        if (!apt.buildingName || apt.buildingName.trim().toLowerCase() !== selectedName) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [apartments, onlyOccupied, selectedBuilding, formData?.buildingName, searchApartmentTerm]);
+
+  // 3. Gom nhóm căn hộ theo từng Tòa nhà để hiển thị dạng <optgroup>
+  const groupedApartments = useMemo(() => {
+    const groups = {};
+    displayApartments.forEach((apt) => {
+      const bName = apt.buildingName || "Tòa nhà khác";
+      if (!groups[bName]) groups[bName] = [];
+      groups[bName].push(apt);
+    });
+    return groups;
+  }, [displayApartments]);
 
   // Hàm tự động tính toán toàn bộ các loại phí (Phí quản lý, Phí gửi xe, Phí đặt tiện ích, Chi phí khác)
   const autoCalculateAllFees = async (apartment, currentMonthStr) => {
@@ -214,6 +303,9 @@ export default function InvoiceFormModal({
       (apartments || []).find((a) => String(a.id) === String(aptId));
 
     if (selected) {
+      if (selected.buildingName) {
+        setSelectedBuilding(selected.buildingName);
+      }
       if (!editingItem) {
         autoCalculateAllFees(selected, formData.month);
       } else {
@@ -225,7 +317,7 @@ export default function InvoiceFormModal({
           residentName:
             selected.ownerName || selected.residentName || prev.residentName || "",
           phone: selected.phone || prev.phone || "",
-          buildingName: prev.buildingName || selected.buildingName || "",
+          buildingName: selected.buildingName || prev.buildingName || "",
         }));
       }
     }
@@ -279,86 +371,211 @@ export default function InvoiceFormModal({
 
         <form onSubmit={onSubmit}>
           <div className="modal-body space-y-3.5">
-            {/* Hàng 1: Chọn Tòa nhà & Căn hộ */}
-            <div className="form-grid-2">
-              <div className="form-field-group">
-                <label>Tòa Nhà *</label>
-                {editingItem ? (
+            {/* Thanh tìm kiếm nhanh căn hộ (giống bên Thẻ ra vào & Xe) */}
+            {!editingItem && (
+              <div className="resident-search-panel">
+                <span className="text-xs font-semibold text-stone-700 flex items-center gap-1.5">
+                  <Search size={13} className="text-stone-500" />
+                  Tìm nhanh căn hộ thu phí (Mã căn, tầng, họ tên chủ hộ/cư dân):
+                </span>
+                <div className="resident-search-input-wrap">
+                  <Search size={14} className="search-icon" />
                   <input
                     type="text"
-                    disabled
-                    className="form-control-input bg-stone-100 text-stone-600 cursor-not-allowed"
-                    value={formData.buildingName}
+                    className="form-control-input text-xs"
+                    placeholder="Gõ mã căn (VD: 105, D3-102), tên cư dân hoặc tầng..."
+                    value={searchApartmentTerm}
+                    onChange={(e) => {
+                      setSearchApartmentTerm(e.target.value);
+                      setShowApartmentDropdown(true);
+                    }}
+                    onFocus={() => setShowApartmentDropdown(true)}
+                    disabled={submitting}
                   />
-                ) : (
-                 <select
-                  className="form-control-input"
-                  value={formData.buildingName}
-                  onChange={(e) => {
-                    const newBuilding = e.target.value;
-                    setFormData((prev) => ({
-                      ...prev,
-                      buildingName: newBuilding,
-                      apartmentId: "",      // Reset căn hộ để chọn lại căn mới
-                      apartmentCode: "",
-                      residentName: "",
-                      managementFee: 0,
-                      vehicleFee: 0,
-                      facilityFee: 0,
-                      otherFee: 0,
-                    }));
-                    setParkingFeeStatus(null);
-                    setFacilityFeeStatus(null);
-                    setOtherFeeStatus(null);
-                  }}
-                >
-                    <option value="">-- Chọn tòa nhà --</option>
-                    {availableBuildings.map((b) => {
-                      const bName = b.name || b.buildingName;
-                      const bCode = b.buildingCode || b.code;
-                      return (
-                        <option key={b.id || bName} value={bName}>
-                          {bName} {bCode && bCode !== bName ? `(${bCode})` : ""}
-                        </option>
-                      );
-                    })}
-                  </select>
+                  {searchApartmentTerm && (
+                    <button
+                      type="button"
+                      className="resident-search-clear-btn"
+                      onClick={() => {
+                        setSearchApartmentTerm("");
+                        setShowApartmentDropdown(false);
+                      }}
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
+
+                {/* Gợi ý danh sách kết quả tìm kiếm nhanh khi gõ */}
+                {showApartmentDropdown && searchApartmentTerm.trim() && searchResults.length > 0 && (
+                  <div className="resident-search-results-list">
+                    {searchResults.map((apt) => (
+                      <div
+                        key={apt.id}
+                        className="resident-result-item"
+                        onClick={() => {
+                          handleSelectApartment(apt.id);
+                          if (apt.buildingName) setSelectedBuilding(apt.buildingName);
+                          setShowApartmentDropdown(false);
+                        }}
+                      >
+                        <div className="resident-result-avatar">
+                          {(apt.buildingName || "CH").substring(0, 2).toUpperCase()}
+                        </div>
+                        <div className="resident-result-info">
+                          <div className="resident-result-name flex items-center gap-2">
+                            <span className="font-bold text-stone-900">
+                              {apt.apartmentCode || apt.code || `Căn #${apt.id}`}
+                            </span>
+                            <span className="text-xs text-stone-500">
+                              {apt.buildingName} {apt.floorNumber ? `• Tầng ${apt.floorNumber}` : ""}
+                            </span>
+                          </div>
+                          <div className="resident-result-meta">
+                            <span>Chủ hộ: <strong>{apt.ownerName || apt.residentName || "Chưa có chủ"}</strong></span>
+                            {apt.phone && <span>• SĐT: {apt.phone}</span>}
+                            <span>
+                              • {apt.status === "OWNER_OCCUPIED" ? "Chính chủ" : apt.status === "RENTED" ? "Khách thuê" : "Trống"}
+                            </span>
+                          </div>
+                        </div>
+                        <button type="button" className="resident-select-btn">
+                          Chọn
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                 )}
+              </div>
+            )}
+
+            {/* Hàng 1: Bộ lọc Tòa nhà & Chọn căn hộ có người ở */}
+            <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl space-y-2.5">
+              <div className="form-grid-2">
+                <div className="form-field-group mb-0">
+                  <label className="text-xs font-semibold text-stone-700 flex items-center gap-1.5">
+                    <Building2 size={14} className="text-stone-500" />
+                    Lọc Theo Tòa Nhà
+                  </label>
+                  {editingItem ? (
+                    <input
+                      type="text"
+                      disabled
+                      className="form-control-input text-xs bg-stone-100 text-stone-600 cursor-not-allowed"
+                      value={formData.buildingName}
+                    />
+                  ) : (
+                    <select
+                      className="form-control-input text-xs"
+                      value={selectedBuilding}
+                      onChange={(e) => {
+                        const newBuilding = e.target.value;
+                        setSelectedBuilding(newBuilding);
+                        setFormData((prev) => ({
+                          ...prev,
+                          buildingName: newBuilding === "all" ? "" : newBuilding,
+                          apartmentId: "",
+                          apartmentCode: "",
+                          residentName: "",
+                          phone: "",
+                          managementFee: 0,
+                          vehicleFee: 0,
+                          facilityFee: 0,
+                          otherFee: 0,
+                        }));
+                        setParkingFeeStatus(null);
+                        setFacilityFeeStatus(null);
+                        setOtherFeeStatus(null);
+                        setPendingExtraFees([]);
+                      }}
+                    >
+                      <option value="all">
+                        -- Tất cả các tòa ({availableBuildings.length} tòa) --
+                      </option>
+                      {availableBuildings.map((b) => {
+                        const bName = b.name || b.buildingName;
+                        const bCode = b.buildingCode || b.code;
+                        return (
+                          <option key={b.id || bName} value={bName}>
+                            {bName} {bCode && bCode !== bName ? `(${bCode})` : ""}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  )}
+                </div>
+
+                <div className="form-field-group mb-0">
+                  <label className="text-xs font-semibold text-stone-700 flex items-center gap-1.5">
+                    <Home size={14} className="text-stone-500" />
+                    Căn Hộ Thu Phí *
+                  </label>
+                  {editingItem ? (
+                    <input
+                      type="text"
+                      disabled
+                      className="form-control-input text-xs bg-stone-100 text-stone-600 font-semibold cursor-not-allowed"
+                      value={formData.apartmentCode}
+                    />
+                  ) : (
+                    <select
+                      required
+                      className="form-control-input text-xs font-semibold text-stone-900"
+                      value={formData.apartmentId || ""}
+                      onChange={(e) => handleSelectApartment(e.target.value)}
+                    >
+                      <option value="">
+                        -- Chọn căn hộ ({displayApartments.length} căn khả dụng) --
+                      </option>
+                      {Object.entries(groupedApartments).map(([bName, aptList]) => (
+                        <optgroup key={bName} label={`🏢 ${bName} (${aptList.length} căn)`}>
+                          {aptList.map((a) => {
+                            const code = a.apartmentCode || a.code || a.roomNumber || `Căn #${a.id}`;
+                            const floor = a.floorNumber ? ` - Tầng ${a.floorNumber}` : "";
+                            const owner = a.ownerName || a.residentName ? ` (${a.ownerName || a.residentName})` : "";
+                            const statusLabel =
+                              a.status === "OWNER_OCCUPIED"
+                                ? " [Chính chủ]"
+                                : a.status === "RENTED"
+                                ? " [Khách thuê]"
+                                : " [Trống]";
+                            return (
+                              <option key={a.id} value={a.id}>
+                                {code}{floor}{owner}{statusLabel}
+                              </option>
+                            );
+                          })}
+                        </optgroup>
+                      ))}
+                    </select>
+                  )}
+                </div>
               </div>
 
-              <div className="form-field-group">
-                <label>Căn Hộ *</label>
-                {editingItem ? (
-                  <input
-                    type="text"
-                    disabled
-                    className="form-control-input bg-stone-100 text-stone-600 font-semibold cursor-not-allowed"
-                    value={formData.apartmentCode}
-                  />
-                ) : (
-                  <select
-                    required
-                    className="form-control-input font-medium"
-                    value={formData.apartmentId || ""}
-                    onChange={(e) => handleSelectApartment(e.target.value)}
-                  >
-                    <option value="">
-                      {displayApartments.length === 0 && formData.buildingName
-                        ? "-- Tòa này chưa có căn hộ nào --"
-                        : "-- Chọn căn hộ --"}
-                    </option>
-                    {displayApartments.map((a) => {
-                      const code = a.apartmentCode || a.code || a.roomNumber || `Căn #${a.id}`;
-                      const owner = a.ownerName || a.residentName ? ` - ${a.ownerName || a.residentName}` : "";
-                      return (
-                        <option key={a.id} value={a.id}>
-                          {code} {owner}
-                        </option>
-                      );
-                    })}
-                  </select>
-                )}
-              </div>
+              {/* Tùy chọn lọc trạng thái có người ở */}
+              {!editingItem && (
+                <div className="flex items-center justify-between text-xs pt-1 border-t border-stone-200">
+                  <label className="flex items-center gap-2 cursor-pointer text-stone-700">
+                    <input
+                      type="checkbox"
+                      className="rounded border-stone-300 text-indigo-600 focus:ring-indigo-500"
+                      checked={onlyOccupied}
+                      onChange={(e) => setOnlyOccupied(e.target.checked)}
+                      disabled={submitting}
+                    />
+                    <span className="font-medium">
+                      Chỉ lọc căn hộ đang có người ở ({occupiedCount}/{apartments.length} căn)
+                    </span>
+                  </label>
+
+                  {formData.apartmentCode && (
+                    <span className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
+                      <CheckCircle2 size={12} />
+                      {formData.residentName || "Cư dân"} ({formData.apartmentCode})
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Hàng 2: Tên cư dân & Kỳ thu phí */}
@@ -600,7 +817,6 @@ export default function InvoiceFormModal({
                   }
                 >
                   <option value="UNPAID">Chờ thanh toán</option>
-                  <option value="PARTIALLY_PAID">Thanh toán 1 phần</option>
                   <option value="PAID">Đã thanh toán</option>
                   <option value="OVERDUE">Quá hạn nợ</option>
                 </select>

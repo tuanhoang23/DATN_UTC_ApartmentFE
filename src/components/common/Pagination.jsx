@@ -2,13 +2,25 @@ import React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 export default function ApartmentPagination({
-  currentPage,
-  totalPages,
-  pageSize,
-  loading,
+  currentPage = 0,
+  totalPages: totalPagesProp,
+  totalItems,
+  pageSize = 10,
+  loading = false,
   setCurrentPage,
+  onPageChange,
   setPageSize,
+  onPageSizeChange,
 }) {
+  const handlePageChange = setCurrentPage || onPageChange;
+  const handlePageSizeChange = setPageSize || onPageSizeChange;
+  const totalPages =
+    typeof totalPagesProp === "number"
+      ? totalPagesProp
+      : typeof totalItems === "number" && pageSize > 0
+      ? Math.ceil(totalItems / pageSize)
+      : 0;
+
   const currentDisplayPage = totalPages === 0 ? 0 : currentPage + 1;
 
   return (
@@ -51,13 +63,18 @@ export default function ApartmentPagination({
         <span style={{ fontWeight: 700, color: "var(--ad-ink, #09090b)" }}>
           {totalPages}
         </span>
+        {typeof totalItems === "number" && (
+          <span style={{ marginLeft: "6px", color: "var(--ad-text-muted, #71717a)" }}>
+            (Tổng <strong style={{ color: "var(--ad-ink, #09090b)" }}>{totalItems}</strong>)
+          </span>
+        )}
       </div>
 
       <div
         className="pagination-actions"
         style={{ display: "flex", alignItems: "center", gap: "8px" }}
       >
-        {setPageSize && (
+        {handlePageSizeChange && (
           <select
             className="filter-select"
             style={{
@@ -70,8 +87,9 @@ export default function ApartmentPagination({
             value={pageSize}
             disabled={loading}
             onChange={(e) => {
-              setPageSize(Number(e.target.value));
-              setCurrentPage(0);
+              const nextSize = Number(e.target.value);
+              handlePageSizeChange(nextSize);
+              if (handlePageChange) handlePageChange(0);
             }}
           >
             <option value={5}>5 / trang</option>
@@ -86,8 +104,8 @@ export default function ApartmentPagination({
           <button
             type="button"
             className="pagination-btn"
-            disabled={currentPage === 0 || loading}
-            onClick={() => setCurrentPage((prev) => Math.max(0, prev - 1))}
+            disabled={currentPage === 0 || loading || !handlePageChange}
+            onClick={() => handlePageChange?.(Math.max(0, currentPage - 1))}
             style={{
               display: "inline-flex",
               alignItems: "center",
@@ -103,10 +121,11 @@ export default function ApartmentPagination({
             className="pagination-btn"
             disabled={
               loading ||
+              !handlePageChange ||
               totalPages === 0 ||
               currentPage >= totalPages - 1
             }
-            onClick={() => setCurrentPage((prev) => prev + 1)}
+            onClick={() => handlePageChange?.(Math.min(totalPages - 1, currentPage + 1))}
             style={{
               display: "inline-flex",
               alignItems: "center",

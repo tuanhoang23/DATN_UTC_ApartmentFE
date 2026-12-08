@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { AlertTriangle, Info, AlertCircle, X } from "lucide-react";
 
 export default function ConfirmModal({
@@ -13,36 +13,47 @@ export default function ConfirmModal({
   type = "danger", // 'danger' | 'info' | 'warning'
   loading = false,
 }) {
+  useEffect(() => {
+    if (!show) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape" && !loading) onClose?.();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [show, loading, onClose]);
+
   if (!show) return null;
 
   const config = {
     danger: {
       icon: <AlertTriangle size={20} className="text-rose-600" />,
-      btnClass: "bg-rose-600 hover:bg-rose-700 text-white",
+      btnBg: "#dc2626",
       boxBg: "bg-rose-50 border-rose-200 text-rose-700",
     },
     info: {
       icon: <Info size={20} className="text-blue-600" />,
-      btnClass: "bg-blue-600 hover:bg-blue-700 text-white",
+      btnBg: "#2563eb",
       boxBg: "bg-blue-50 border-blue-200 text-blue-700",
     },
     warning: {
       icon: <AlertCircle size={20} className="text-amber-600" />,
-      btnClass: "bg-amber-600 hover:bg-amber-700 text-white",
+      btnBg: "#d97706",
       boxBg: "bg-amber-50 border-amber-200 text-amber-700",
     },
   }[type] || {
     icon: <AlertTriangle size={20} className="text-rose-600" />,
-    btnClass: "bg-rose-600 hover:bg-rose-700 text-white",
+    btnBg: "#dc2626",
     boxBg: "bg-rose-50 border-rose-200 text-rose-700",
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay" onClick={() => !loading && onClose?.()} style={{ zIndex: 1100 }}>
       <div
         className="modal-dialog"
         onClick={(e) => e.stopPropagation()}
         style={{ maxWidth: 440 }}
+        role="dialog"
+        aria-modal="true"
       >
         {/* Header */}
         <div className="modal-header">
@@ -50,7 +61,13 @@ export default function ConfirmModal({
             {config.icon}
             <h3 className="font-semibold text-base text-stone-900">{title}</h3>
           </div>
-          <button type="button" className="table-action-btn" onClick={onClose}>
+          <button
+            type="button"
+            className="table-action-btn"
+            onClick={() => !loading && onClose?.()}
+            disabled={loading}
+            aria-label="Đóng hộp thoại xác nhận"
+          >
             <X size={16} />
           </button>
         </div>
@@ -78,7 +95,8 @@ export default function ConfirmModal({
           </button>
           <button
             type="button"
-            className={`btn-brand-primary ${config.btnClass}`}
+            className="btn-brand-primary text-white"
+            style={{ backgroundColor: config.btnBg, borderColor: config.btnBg }}
             onClick={onConfirm}
             disabled={loading}
           >

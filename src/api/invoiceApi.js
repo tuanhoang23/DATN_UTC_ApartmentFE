@@ -39,6 +39,12 @@ export const invoiceApi = {
       params: { month },
     });
   },
+  // 10. Xuất file Excel danh sách hóa đơn
+  exportExcel: () => {
+    return axiosClient.get("/v1/invoice/export/excel", {
+      responseType: "blob",
+    });
+  },
 };
 
 export default invoiceApi;

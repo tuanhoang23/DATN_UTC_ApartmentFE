@@ -5,19 +5,14 @@ import { toast } from "react-toastify";
 
 export default function ConfirmPaymentModal({ invoice, onClose, onSuccess }) {
   const [method, setMethod] = useState("BANK_TRANSFER"); // "BANK_TRANSFER" hoặc "CASH"
-  const [amount, setAmount] = useState(0);
   const [transactionCode, setTransactionCode] = useState("");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const total = Number(invoice?.totalAmount) || 0;
+
   useEffect(() => {
     if (invoice) {
-      const total = Number(invoice.totalAmount) || 0;
-      const paid = Number(invoice.paidAmount ?? invoice.amountPaid ?? 0);
-      const remaining = Math.max(0, total - paid);
-      const defaultAmount = remaining > 0 ? remaining : total;
-
-      setAmount(defaultAmount);
       setMethod("BANK_TRANSFER");
       setTransactionCode(`MBB-${Date.now().toString().slice(-6)}`);
       setNote(
@@ -29,10 +24,6 @@ export default function ConfirmPaymentModal({ invoice, onClose, onSuccess }) {
   }, [invoice]);
 
   if (!invoice) return null;
-
-  const total = Number(invoice.totalAmount) || 0;
-  const paid = Number(invoice.paidAmount ?? invoice.amountPaid ?? 0);
-  const remaining = Math.max(0, total - paid);
 
   const handleMethodChange = (newMethod) => {
     setMethod(newMethod);
@@ -55,15 +46,8 @@ export default function ConfirmPaymentModal({ invoice, onClose, onSuccess }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const amountNum = Number(amount);
-    if (!amountNum || amountNum <= 0) {
-      toast.error("Vui lòng nhập số tiền thanh toán hợp lệ!");
-      return;
-    }
-    if (amountNum > remaining) {
-      toast.error(
-        `Số tiền thanh toán (${amountNum.toLocaleString()} ₫) không được vượt quá số tiền còn nợ (${remaining.toLocaleString()} ₫)!`
-      );
+    if (!total || total <= 0) {
+      toast.error("Hóa đơn không có số tiền cần thanh toán!");
       return;
     }
 
@@ -77,14 +61,14 @@ export default function ConfirmPaymentModal({ invoice, onClose, onSuccess }) {
       setSubmitting(true);
       const payload = {
         invoiceId: invoice.id,
-        amount: amountNum,
+        amount: total,
         transactionCode: tx,
         paymentMethod: method,
       };
 
       await invoiceApi.confirmPayment(payload);
       toast.success(
-        `Xác nhận thanh toán ${amountNum.toLocaleString()} ₫ (${
+        `Xác nhận thanh toán ${total.toLocaleString()} ₫ (${
           method === "CASH" ? "Tiền mặt" : "Chuyển khoản"
         }) cho hóa đơn ${invoice.invoiceCode || invoice.id} thành công!`
       );
@@ -137,17 +121,11 @@ export default function ConfirmPaymentModal({ invoice, onClose, onSuccess }) {
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs pt-1 border-t border-stone-200">
-                <span className="text-stone-500">Tổng hóa đơn:</span>
-                <span className="font-mono font-semibold text-stone-900">
+                <span className="text-stone-500 font-semibold text-stone-700">
+                  Số tiền cần thanh toán (100%):
+                </span>
+                <span className="font-mono font-bold text-emerald-700 text-base">
                   {total.toLocaleString()} ₫
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-stone-500 font-semibold text-rose-700">
-                  Số tiền còn nợ:
-                </span>
-                <span className="font-mono font-bold text-rose-600 text-sm">
-                  {remaining.toLocaleString()} ₫
                 </span>
               </div>
             </div>
@@ -214,28 +192,20 @@ export default function ConfirmPaymentModal({ invoice, onClose, onSuccess }) {
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-xs font-semibold text-stone-700">
-                  Số Tiền Thực Thu (₫) <span className="text-rose-500">*</span>
+                  Số Tiền Thực Thu (₫)
                 </label>
-                <button
-                  type="button"
-                  className="text-[11px] text-indigo-600 hover:text-indigo-800 font-medium"
-                  onClick={() => setAmount(remaining)}
-                >
-                  Nộp đủ (100%)
-                </button>
+                <span className="text-[11px] text-emerald-600 font-semibold">
+                  Thanh toán toàn bộ 100%
+                </span>
               </div>
               <input
-                type="number"
-                className="input-field font-mono font-bold text-sm text-stone-900"
-                min="1000"
-                max={remaining}
-                step="1000"
-                value={amount}
-                onChange={(e) => setAmount(Number(e.target.value) || 0)}
-                required
+                type="text"
+                className="input-field font-mono font-bold text-sm text-stone-900 bg-stone-50 cursor-not-allowed"
+                value={`${total.toLocaleString()} ₫`}
+                readOnly
               />
               <div className="text-[11px] text-stone-500 mt-1">
-                Bằng chữ: <em>{amount > 0 ? `${amount.toLocaleString()} đồng` : "0 đồng"}</em>
+                Bằng chữ: <em>{total > 0 ? `${total.toLocaleString()} đồng` : "0 đồng"}</em>
               </div>
             </div>
 

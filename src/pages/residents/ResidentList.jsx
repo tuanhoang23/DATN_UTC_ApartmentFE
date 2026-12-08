@@ -1,4 +1,4 @@
-import React, {useCallback, useState, useEffect } from "react";
+import React, { useCallback, useState, useEffect, useMemo } from "react";
 import {
   Users,
   Plus,
@@ -32,13 +32,11 @@ function ResidentList() {
   const [error, setError] = useState(null);
 
   // Bộ lọc & Tìm kiếm & Phân trang
-const [searchTerm, setSearchTerm] = useState("");
-const [filterStatus, setFilterStatus] = useState("all");
-const [filterResidenceType, setFilterResidenceType] = useState("all");
-const [currentPage, setCurrentPage] = useState(0);
-const [pageSize, setPageSize] = useState(10);
-const [totalPages, setTotalPages] = useState(0);
-const [totalElements, setTotalElements] = useState(0);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [filterStatus, setFilterStatus] = useState("all");
+  const [filterResidenceType, setFilterResidenceType] = useState("all");
+  const [currentPage, setCurrentPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
 
   // State Modal Chi Tiết Cư Dân khi bấm vào dòng
   const [selectedResidentForDetail, setSelectedResidentForDetail] = useState(null);
@@ -71,84 +69,131 @@ const [totalElements, setTotalElements] = useState(0);
   const [restoreTarget, setRestoreTarget] = useState(null);
   const [restoring, setRestoring] = useState(false);
 
-  // Gọi API lấy dữ liệu cư dân từ Backend
+  // Gọi API lấy dữ liệu cư dân từ Backend (lấy đầy đủ để lọc mượt mà không giật màn hình)
   const loadResidents = useCallback(async () => {
     setLoading(true);
     setError(null);
 
     try {
-      const params = {
-        page: currentPage,
-        size: pageSize,
-      };
-
-      const keyword = searchTerm.trim();
-      if (keyword) {
-        params.keyword = keyword;
-      }
-
-      if (filterStatus && filterStatus !== "all" && filterStatus !== "ALL") {
-        params.status = filterStatus;
-      }
-
-      if (
-        filterResidenceType &&
-        filterResidenceType !== "all" &&
-        filterResidenceType !== "ALL"
-      ) {
-        params.residenceType = filterResidenceType;
-      }
-
-      const res = await residentApi.getAll(params);
-      const data = res.data;
+      const res = await residentApi.getAll({ page: 0, size: 1000 });
+      const data = res?.data;
 
       if (Array.isArray(data)) {
         setResidents(data);
-        setTotalElements(data.length);
-        setTotalPages(Math.ceil(data.length / pageSize) || 1);
       } else if (data?.content && Array.isArray(data.content)) {
         setResidents(data.content);
-        setTotalPages(data.totalPages ?? 0);
-        setTotalElements(data.totalElements ?? 0);
       } else if (data?.data && Array.isArray(data.data)) {
         setResidents(data.data);
-        setTotalPages(data.totalPages ?? (Math.ceil(data.data.length / pageSize) || 1));
-        setTotalElements(data.totalElements ?? data.data.length);
       } else {
         setResidents([]);
-        setTotalPages(0);
-        setTotalElements(0);
       }
     } catch (error) {
       console.error("Lỗi tải danh sách cư dân:", error);
-      console.error("HTTP Status:", error.response?.status);
-      console.error("Response data:", error.response?.data);
-
       setError(
         error.response?.data?.message ??
         "Không thể tải danh sách cư dân từ máy chủ Backend."
       );
-
       setResidents([]);
-      setTotalPages(0);
-      setTotalElements(0);
     } finally {
       setLoading(false);
     }
-  }, [
-    currentPage,
-    pageSize,
-    searchTerm,
-    filterStatus,
-    filterResidenceType,
-  ]);
+  }, []);
 
   useEffect(() => {
     loadResidents();
   }, [loadResidents]);
 
+  // Thống kê nhanh số lượng cư dân theo loại cư trú
+  const residenceTypeCounts = useMemo(() => {
+    const list = Array.isArray(residents) ? residents : [];
+    let permanent = 0;
+    let temporary = 0;
+    let unknown = 0;
+    list.forEach((r) => {
+      const type = String(r.residenceType || "").toUpperCase();
+      if (
+        type === "PERMANENT_RESIDENCE" ||
+        type === "PERMANENT" ||
+        r.residenceType === "Thường trú"
+      ) {
+        permanent++;
+      } else if (
+        type === "TEMPORARY_RESIDENCE" ||
+        type === "TEMPORARY" ||
+        r.residenceType === "Tạm trú"
+      ) {
+        temporary++;
+      } else {
+        unknown++;
+      }
+    });
+    return { permanent, temporary, unknown, total: list.length };
+  }, [residents]);
 
-  const displayResidents = residents;
+  // Bộ lọc dữ liệu cư dân (loại cư trú, trạng thái, tìm kiếm từ khóa)
+  const filteredResidents = useMemo(() => {
+    const list = Array.isArray(residents) ? residents : [];
+    return list.filter((item) => {
+      // 1. Lọc theo Loại cư trú (residenceType)
+      if (filterResidenceType && filterResidenceType !== "all") {
+        const rawType = String(item.residenceType || "").toUpperCase();
+        if (filterResidenceType === "PERMANENT_RESIDENCE") {
+          const isPermanent =
+            rawType === "PERMANENT_RESIDENCE" ||
+            rawType === "PERMANENT" ||
+            item.residenceType === "Thường trú";
+          if (!isPermanent) return false;
+        } else if (filterResidenceType === "TEMPORARY_RESIDENCE") {
+          const isTemporary =
+            rawType === "TEMPORARY_RESIDENCE" ||
+            rawType === "TEMPORARY" ||
+            item.residenceType === "Tạm trú";
+          if (!isTemporary) return false;
+        } else if (filterResidenceType === "UNKNOWN") {
+          const isUnknown =
+            !rawType ||
+            rawType === "UNKNOWN" ||
+            rawType === "NULL" ||
+            item.residenceType === "Chưa xác định";
+          if (!isUnknown) return false;
+        }
+      }
+
+      // 2. Lọc theo Trạng thái (status)
+      if (filterStatus && filterStatus !== "all") {
+        const rawStatus = String(item.status || "").toUpperCase();
+        if (filterStatus === "ACTIVE" && rawStatus !== "ACTIVE") return false;
+        if (filterStatus === "INACTIVE" && rawStatus !== "INACTIVE") return false;
+      }
+
+      // 3. Tìm kiếm theo từ khóa (searchTerm)
+      const term = searchTerm.toLowerCase().trim();
+      if (term) {
+        const name = (item.fullName || item.name || "").toLowerCase();
+        const phone = (item.phone || "").toLowerCase();
+        const email = (item.email || "").toLowerCase();
+        const citizenId = (item.citizenId || item.identityCard || "").toLowerCase();
+        const aptCode = (item.apartmentCode || "").toLowerCase();
+        const matches =
+          name.includes(term) ||
+          phone.includes(term) ||
+          email.includes(term) ||
+          citizenId.includes(term) ||
+          aptCode.includes(term);
+        if (!matches) return false;
+      }
+
+      return true;
+    });
+  }, [residents, filterResidenceType, filterStatus, searchTerm]);
+
+  // Phân trang
+  const totalElements = filteredResidents.length;
+  const totalPages = Math.max(1, Math.ceil(totalElements / pageSize));
+  const safePage = currentPage >= totalPages ? 0 : Math.max(0, currentPage);
+  const displayResidents = useMemo(() => {
+    return filteredResidents.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  }, [filteredResidents, safePage, pageSize]);
 
   // Mở modal Thêm mới
   const handleOpenAdd = () => {
@@ -368,12 +413,21 @@ const [totalElements, setTotalElements] = useState(0);
                 setCurrentPage(0);
               }}
             >
-              <option value="all">Tất cả loại cư trú</option>
-              <option value="PERMANENT_RESIDENCE">Thường trú</option>
-              <option value="TEMPORARY_RESIDENCE">Tạm trú</option>
-              <option value="UNKNOWN">Chưa xác định</option>
+              <option value="all">Tất cả loại cư trú ({residenceTypeCounts.total})</option>
+              <option value="PERMANENT_RESIDENCE">
+                Thường trú ({residenceTypeCounts.permanent})
+              </option>
+              <option value="TEMPORARY_RESIDENCE">
+                Tạm trú ({residenceTypeCounts.temporary})
+              </option>
+              {residenceTypeCounts.unknown > 0 && (
+                <option value="UNKNOWN">
+                  Chưa xác định ({residenceTypeCounts.unknown})
+                </option>
+              )}
             </select>
-             {/* Lọc trạng thái */}
+
+            {/* Lọc trạng thái */}
             <select
               className="filter-select"
               value={filterStatus}
@@ -386,6 +440,23 @@ const [totalElements, setTotalElements] = useState(0);
               <option value="ACTIVE">Đang hoạt động</option>
               <option value="INACTIVE">Ngừng hoạt động</option>
             </select>
+
+            {/* Nút Xóa nhanh bộ lọc khi đang có điều kiện lọc */}
+            {(searchTerm || filterResidenceType !== "all" || filterStatus !== "all") && (
+              <button
+                type="button"
+                className="btn-secondary text-xs py-1.5 px-2.5 flex items-center gap-1 text-stone-600 hover:text-stone-900"
+                onClick={() => {
+                  setSearchTerm("");
+                  setFilterResidenceType("all");
+                  setFilterStatus("all");
+                  setCurrentPage(0);
+                }}
+                title="Xóa tất cả bộ lọc"
+              >
+                <X size={13} /> Xóa lọc
+              </button>
+            )}
           </div>
 
           <div className="text-xs text-stone-500 font-medium">
@@ -404,18 +475,51 @@ const [totalElements, setTotalElements] = useState(0);
             <div className="empty-icon-shield">
               <Users size={26} />
             </div>
-            <div className="empty-state-title">Chưa có hồ sơ cư dân</div>
-            <p className="empty-state-desc">
-              Chưa có dữ liệu nhân khẩu nào
-              Bạn có thể nhấn vào nút <strong>"Thêm Cư Dân"</strong> để nhập hồ sơ cư dân
-            </p>
-            <button
-              type="button"
-              className="btn-brand-primary mt-2"
-              onClick={handleOpenAdd}
-            >
-              <Plus size={14} /> Thêm Cư Dân Ngay
-            </button>
+            {residents.length > 0 ? (
+              <>
+                <div className="empty-state-title">Không tìm thấy cư dân phù hợp</div>
+                <p className="empty-state-desc">
+                  Không có kết quả nào khớp với bộ lọc hiện tại (Loại cư trú:{" "}
+                  <strong>
+                    {filterResidenceType === "PERMANENT_RESIDENCE"
+                      ? "Thường trú"
+                      : filterResidenceType === "TEMPORARY_RESIDENCE"
+                      ? "Tạm trú"
+                      : filterResidenceType === "UNKNOWN"
+                      ? "Chưa xác định"
+                      : "Tất cả"}
+                  </strong>
+                  ).
+                </p>
+                <button
+                  type="button"
+                  className="btn-secondary mt-2"
+                  onClick={() => {
+                    setSearchTerm("");
+                    setFilterResidenceType("all");
+                    setFilterStatus("all");
+                    setCurrentPage(0);
+                  }}
+                >
+                  <RefreshCw size={14} /> Xóa bộ lọc
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="empty-state-title">Chưa có hồ sơ cư dân</div>
+                <p className="empty-state-desc">
+                  Chưa có dữ liệu nhân khẩu nào trong hệ thống.
+                  Bạn có thể nhấn vào nút <strong>"Thêm Cư Dân"</strong> để nhập hồ sơ cư dân.
+                </p>
+                <button
+                  type="button"
+                  className="btn-brand-primary mt-2"
+                  onClick={handleOpenAdd}
+                >
+                  <Plus size={14} /> Thêm Cư Dân Ngay
+                </button>
+              </>
+            )}
           </div>
         ) : (
           <div className="data-table-responsive">
@@ -543,7 +647,7 @@ const [totalElements, setTotalElements] = useState(0);
             </table>
 
             <ApartmentPagination
-              currentPage={currentPage}
+              currentPage={safePage}
               totalPages={totalPages}
               pageSize={pageSize}
               loading={loading}

@@ -1,8 +1,5 @@
 import axiosClient from "./axiosClient";
 
-/**
- * Hàm tiện ích tính đơn giá gửi xe theo quy định ban quản lý
- */
 export const calculateVehicleMonthlyFee = (vehicleType) => {
   const type = String(vehicleType || "").toUpperCase();
   switch (type) {
@@ -18,10 +15,7 @@ export const calculateVehicleMonthlyFee = (vehicleType) => {
   }
 };
 
-/**
- * Service API Quản lý Phương tiện & Thẻ gửi xe
- * Đồng bộ chuẩn 100% với Backend VehicleController (/v1/vehicle)
- */
+
 export const vehicleApi = {
   // 1. Lấy danh sách toàn bộ xe (Admin - hỗ trợ phân trang, lọc, tìm kiếm)
   getAll: (params = {}) => {

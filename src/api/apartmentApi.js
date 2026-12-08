@@ -19,6 +19,11 @@ export const apartmentApi = {
     return axiosClient.put(`/v1/apartment/update/${id}`, data);
   },
 
+  updateStatus: (id, status) => {
+    return axiosClient.patch(`/v1/apartment/${id}/status`, JSON.stringify(status), {
+      headers: { "Content-Type": "application/json" },
+    });
+  },
 
   delete: (id) => {
     return axiosClient.delete(`/v1/apartment/delete/${id}`);

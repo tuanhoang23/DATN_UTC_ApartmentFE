@@ -106,6 +106,7 @@ export default function VehicleFormModal({
       buildingName: building,
       residentName,
       residentPhone,
+      status: apt?.status || editingItem?.apartmentStatus || "",
     };
   }, [
     editingItem,
@@ -166,55 +167,62 @@ export default function VehicleFormModal({
       setSearchResidentTerm("");
       setShowResidentDropdown(false);
     }
-  }, [editingItem, isOpen, apartments, residentsList]);
+  }, [editingItem, isOpen]);
 
-  if (!isOpen) return null;
-
-  // Lọc danh sách cư dân khi gõ tìm kiếm
-  const filteredResidents = searchResidentTerm.trim()
-    ? residentsList.filter((r) => {
-        const kw = searchResidentTerm.toLowerCase().trim();
+  // Lọc danh sách cư dân khi gõ tìm kiếm nhanh (chỉ tìm kiếm cư dân theo yêu cầu)
+  const filteredResidents = useMemo(() => {
+    if (!searchResidentTerm.trim() || !Array.isArray(residentsList)) return [];
+    const kw = searchResidentTerm.toLowerCase().trim();
+    return residentsList
+      .filter((r) => {
+        const name = (r.fullName || r.name || "").toLowerCase();
+        const phone = (r.phone || r.phoneNumber || "").toLowerCase();
+        const aptCode = (r.apartmentCode || "").toLowerCase();
+        const cid = (r.citizenId || "").toLowerCase();
         return (
-          (r.fullName || r.name || "").toLowerCase().includes(kw) ||
-          (r.phone || r.phoneNumber || "").includes(kw) ||
-          (r.apartmentCode || "").toLowerCase().includes(kw) ||
-          (r.citizenId || "").includes(kw)
+          name.includes(kw) ||
+          phone.includes(kw) ||
+          aptCode.includes(kw) ||
+          cid.includes(kw)
         );
-      }).slice(0, 6)
-    : [];
+      })
+      .slice(0, 6);
+  }, [searchResidentTerm, residentsList]);
 
   const handleSelectResident = (res) => {
+    if (!res) return;
+    const matchedApt = (apartments || []).find(
+      (a) => String(a.id) === String(res.apartmentId) || a.apartmentCode === res.apartmentCode
+    );
     setFormData((prev) => ({
       ...prev,
       residentId: res.id,
       residentName: res.fullName || res.name || "",
       residentPhone: res.phone || res.phoneNumber || "",
-      apartmentId: res.apartmentId || prev.apartmentId || "",
-      apartmentCode: res.apartmentCode || prev.apartmentCode || "",
+      apartmentId: res.apartmentId || matchedApt?.id || "",
+      apartmentCode: res.apartmentCode || matchedApt?.apartmentCode || "",
     }));
     setSearchResidentTerm("");
     setShowResidentDropdown(false);
   };
 
-  const handleApartmentChange = (e) => {
-    const aptId = e.target.value;
-    const selected = apartments.find((a) => String(a.id) === String(aptId));
-    
-    // Tự động tìm cư dân thuộc căn hộ này nếu có
-    const matchedResident = residentsList.find(
-      (r) =>
-        (r.apartmentId && String(r.apartmentId) === String(aptId)) ||
-        (selected?.apartmentCode && r.apartmentCode === selected.apartmentCode)
-    );
-
-    setFormData((prev) => ({
-      ...prev,
-      apartmentId: aptId,
-      apartmentCode: selected?.apartmentCode || selected?.apartmentNumber || "",
-      residentId: matchedResident?.id || prev.residentId || "",
-      residentName: matchedResident?.fullName || selected?.ownerName || prev.residentName,
-      residentPhone: matchedResident?.phone || selected?.phone || prev.residentPhone,
-    }));
+  const handleResidentDropdownChange = (e) => {
+    const rId = e.target.value;
+    if (!rId) {
+      setFormData((prev) => ({
+        ...prev,
+        residentId: "",
+        residentName: "",
+        residentPhone: "",
+        apartmentId: "",
+        apartmentCode: "",
+      }));
+      return;
+    }
+    const resident = (residentsList || []).find((r) => String(r.id) === String(rId));
+    if (resident) {
+      handleSelectResident(resident);
+    }
   };
 
   const handleSubmit = (e) => {
@@ -265,6 +273,8 @@ export default function VehicleFormModal({
 
   const fee = calculateVehicleMonthlyFee(formData.vehicleType);
 
+  if (!isOpen) return null;
+
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div
@@ -290,8 +300,8 @@ export default function VehicleFormModal({
 
         <form onSubmit={handleSubmit}>
           <div className="modal-body space-y-4">
-            {/* Thanh tìm kiếm nhanh cư dân (chỉ hiện khi tạo mới) */}
-            {!editingItem && residentsList.length > 0 && (
+            {/* Thanh tìm kiếm nhanh cư dân (chỉ tìm kiếm cư dân theo yêu cầu) */}
+            {!editingItem && (
               <div className="resident-search-panel">
                 <span className="text-xs font-semibold text-stone-700 flex items-center gap-1.5">
                   <User size={13} className="text-stone-500" />
@@ -302,7 +312,7 @@ export default function VehicleFormModal({
                   <input
                     type="text"
                     className="form-control-input text-xs"
-                    placeholder="Gõ tên, số điện thoại hoặc số phòng cư dân..."
+                    placeholder="Gõ họ tên, số điện thoại hoặc mã phòng của cư dân..."
                     value={searchResidentTerm}
                     onChange={(e) => {
                       setSearchResidentTerm(e.target.value);
@@ -314,14 +324,17 @@ export default function VehicleFormModal({
                     <button
                       type="button"
                       className="resident-search-clear-btn"
-                      onClick={() => setSearchResidentTerm("")}
+                      onClick={() => {
+                        setSearchResidentTerm("");
+                        setShowResidentDropdown(false);
+                      }}
                     >
                       <X size={13} />
                     </button>
                   )}
                 </div>
 
-                {showResidentDropdown && filteredResidents.length > 0 && (
+                {showResidentDropdown && searchResidentTerm.trim() && filteredResidents.length > 0 && (
                   <div className="resident-search-results-list">
                     {filteredResidents.map((r) => (
                       <div
@@ -333,7 +346,12 @@ export default function VehicleFormModal({
                           {(r.fullName || r.name || "U").substring(0, 2).toUpperCase()}
                         </div>
                         <div className="resident-result-info">
-                          <div className="resident-result-name">{r.fullName || r.name}</div>
+                          <div className="resident-result-name flex items-center gap-2">
+                            <span className="font-bold text-stone-900">{r.fullName || r.name}</span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                              Cư dân
+                            </span>
+                          </div>
                           <div className="resident-result-meta">
                             <span>SĐT: {r.phone || r.phoneNumber || "--"}</span>
                             {r.apartmentCode && <span>• Căn hộ: {r.apartmentCode}</span>}
@@ -366,22 +384,34 @@ export default function VehicleFormModal({
                     <Home size={15} className="text-blue-600" />
                     Căn Hộ & Chủ Sở Hữu Phương Tiện
                   </span>
-                  <span
-                    style={{
-                      background: "#ecfdf5",
-                      color: "#059669",
-                      border: "1px solid #a7f3d0",
-                      padding: "2px 8px",
-                      borderRadius: "6px",
-                      fontSize: "11px",
-                      fontWeight: 600,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "4px",
-                    }}
-                  >
-                    <CheckCircle2 size={12} /> Căn hộ chính chủ
-                  </span>
+                  {(() => {
+                    const status = editingApartmentInfo?.status || (selectedApartment && selectedApartment.status);
+                    const isOwner = status === "OWNER_OCCUPIED";
+                    const isRented = status === "RENTED";
+                    return (
+                      <span
+                        style={{
+                          background: isOwner ? "#ecfdf5" : isRented ? "#eff6ff" : "#f8fafc",
+                          color: isOwner ? "#059669" : isRented ? "#1d4ed8" : "#475569",
+                          border: `1px solid ${isOwner ? "#a7f3d0" : isRented ? "#bfdbfe" : "#cbd5e1"}`,
+                          padding: "2px 8px",
+                          borderRadius: "6px",
+                          fontSize: "11px",
+                          fontWeight: 600,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "4px",
+                        }}
+                      >
+                        <CheckCircle2 size={12} />
+                        {isOwner
+                          ? "Căn hộ chính chủ"
+                          : isRented
+                          ? "Căn hộ cho thuê"
+                          : "Căn hộ cư dân"}
+                      </span>
+                    );
+                  })()}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 pt-0.5">
@@ -428,74 +458,48 @@ export default function VehicleFormModal({
               </div>
             ) : (
               <>
+                {/* Chọn Cư Dân & Thông Tin Liên Lạc */}
                 <div className="form-grid-2">
                   <div className="form-field-group">
                     <label>
-                      Căn hộ đăng ký <span className="text-rose-500">*</span>
+                      Cư dân đăng ký xe <span className="text-rose-500">*</span>
                     </label>
-                    {apartments && apartments.length > 0 ? (
-                      <select
-                        className="form-control-input"
-                        value={formData.apartmentId}
-                        onChange={handleApartmentChange}
-                        required
-                      >
-                        <option value="">-- Chọn căn hộ --</option>
-                        {apartments.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.apartmentCode || a.apartmentNumber} {a.ownerName ? `(${a.ownerName})` : ""}
+                    <select
+                      className="form-control-input"
+                      value={formData.residentId || ""}
+                      onChange={handleResidentDropdownChange}
+                      required
+                      disabled={submitting}
+                    >
+                      <option value="">
+                        -- Chọn cư dân ({residentsList.length} cư dân) --
+                      </option>
+                      {residentsList.map((r) => {
+                        const apt = (apartments || []).find(
+                          (a) => String(a.id) === String(r.apartmentId) || a.apartmentCode === r.apartmentCode
+                        );
+                        const aptCode = r.apartmentCode || apt?.apartmentCode || "";
+                        return (
+                          <option key={r.id} value={r.id}>
+                            {r.fullName || r.name}{aptCode ? ` (${aptCode})` : ""}
                           </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        type="text"
-                        className="form-control-input"
-                        value={formData.apartmentCode}
-                        onChange={(e) =>
-                          setFormData({ ...formData, apartmentCode: e.target.value })
-                        }
-                        placeholder="VD: A-1204"
-                        required
-                      />
-                    )}
+                        );
+                      })}
+                    </select>
                   </div>
 
                   <div className="form-field-group">
-                    <div className="flex items-center justify-between">
-                      <label>
-                        Họ tên chủ sở hữu <span className="text-rose-500">*</span>
-                      </label>
-                      {formData.residentId && (
-                        <span className="text-[11px] text-emerald-600 flex items-center gap-1">
-                          <CheckCircle2 size={12} /> Đã liên kết
-                        </span>
-                      )}
-                    </div>
+                    <label>Số điện thoại liên lạc</label>
                     <input
                       type="text"
                       className="form-control-input"
-                      value={formData.residentName}
+                      value={formData.residentPhone}
                       onChange={(e) =>
-                        setFormData({ ...formData, residentName: e.target.value })
+                        setFormData({ ...formData, residentPhone: e.target.value })
                       }
-                      placeholder="VD: Nguyễn Văn An"
-                      required
+                      placeholder="VD: 0903.123.456"
                     />
                   </div>
-                </div>
-
-                <div className="form-field-group">
-                  <label>Số điện thoại liên lạc</label>
-                  <input
-                    type="text"
-                    className="form-control-input"
-                    value={formData.residentPhone}
-                    onChange={(e) =>
-                      setFormData({ ...formData, residentPhone: e.target.value })
-                    }
-                    placeholder="VD: 0903.123.456"
-                  />
                 </div>
               </>
             )}

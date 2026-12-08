@@ -65,7 +65,7 @@ function MaintenanceRequestList() {
     try {
       const [reqRes, aptRes] = await Promise.allSettled([
         maintenanceApi.getAll(),
-        apartmentApi.getAll(),
+        apartmentApi.getAll({ size: 500 }),
       ]);
 
       if (reqRes.status === "fulfilled") {
@@ -137,6 +137,11 @@ function MaintenanceRequestList() {
         filterPriority === "all" || item.priority === filterPriority;
 
       return matchSearch && matchCategory && matchStatus && matchPriority;
+    }).sort((a, b) => {
+      const dateB = new Date(b.createdAt || b.requestDate || 0).getTime();
+      const dateA = new Date(a.createdAt || a.requestDate || 0).getTime();
+      if (dateB !== dateA) return dateB - dateA;
+      return (b.id || 0) - (a.id || 0);
     });
   }, [requests, searchTerm, filterCategory, filterStatus, filterPriority]);
 
@@ -150,8 +155,18 @@ function MaintenanceRequestList() {
 
   // Mở modal tạo mới
   const handleOpenAdd = () => {
+    const occupied = apartments.filter(
+      (a) => a.status === "OWNER_OCCUPIED" || a.status === "RENTED"
+    );
+    const defaultAptId =
+      occupied.length > 0
+        ? String(occupied[0].id)
+        : apartments.length > 0
+        ? String(apartments[0].id)
+        : "";
+
     setFormData({
-      apartmentId: apartments.length > 0 ? String(apartments[0].id) : "",
+      apartmentId: defaultAptId,
       category: "WATER",
       priority: "MEDIUM",
       title: "",

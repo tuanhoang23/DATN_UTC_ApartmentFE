@@ -141,63 +141,21 @@ export default function InvoiceDetailModal({
                     {Number(invoice.otherFee ?? 0).toLocaleString()} ₫
                   </td>
                 </tr>
-                {Number(invoice.electricityFee) > 0 && (
-                  <tr>
-                    <td className="p-2.5 font-sans">
-                      Tiền điện sinh hoạt tiêu thụ
-                    </td>
-                    <td className="p-2.5 text-right font-semibold">
-                      {Number(invoice.electricityFee).toLocaleString()} ₫
-                    </td>
-                  </tr>
-                )}
-                {Number(invoice.waterFee) > 0 && (
-                  <tr>
-                    <td className="p-2.5 font-sans">
-                      Tiền nước sinh hoạt tiêu thụ
-                    </td>
-                    <td className="p-2.5 text-right font-semibold">
-                      {Number(invoice.waterFee).toLocaleString()} ₫
-                    </td>
-                  </tr>
-                )}
                 {(() => {
-                  const total = Number(invoice.totalAmount ?? 0);
-                  const paid = Number(
-                    invoice.paidAmount ?? invoice.amountPaid ?? 0
-                  );
-                  const remaining = Math.max(0, total - paid);
+                  const service = Number(invoice.serviceFee ?? invoice.managementFee ?? 0);
+                  const parking = Number(invoice.parkingFee ?? invoice.vehicleFee ?? 0);
+                  const facility = Number(invoice.facilityFee ?? 0);
+                  const other = Number(invoice.otherFee ?? 0);
+                  const calculatedTotal = service + parking + facility + other;
+                  const total = calculatedTotal > 0 ? calculatedTotal : Number(invoice.totalAmount ?? 0);
 
                   return (
-                    <>
-                      <tr className="bg-stone-50 font-sans font-bold text-stone-900 text-sm">
-                        <td className="p-3">TỔNG CỘNG HÓA ĐƠN</td>
-                        <td className="p-3 text-right font-mono text-base text-stone-900">
-                          {total.toLocaleString()} ₫
-                        </td>
-                      </tr>
-
-                      {invoice.status === "PARTIALLY_PAID" && (
-                        <>
-                          <tr className="bg-emerald-50/60 font-sans text-emerald-800 text-xs">
-                            <td className="p-2.5 font-medium pl-4">
-                              ✓ Đã thanh toán trước:
-                            </td>
-                            <td className="p-2.5 text-right font-mono font-semibold">
-                              - {paid.toLocaleString()} ₫
-                            </td>
-                          </tr>
-                          <tr className="bg-rose-50 font-sans text-rose-900 font-bold text-sm">
-                            <td className="p-3 pl-4">
-                              SỐ TIỀN CÒN LẠI CẦN NỘP:
-                            </td>
-                            <td className="p-3 text-right font-mono text-base text-rose-700">
-                              {remaining.toLocaleString()} ₫
-                            </td>
-                          </tr>
-                        </>
-                      )}
-                    </>
+                    <tr className="bg-stone-50 font-sans font-bold text-stone-900 text-sm">
+                      <td className="p-3">TỔNG CỘNG HÓA ĐƠN</td>
+                      <td className="p-3 text-right font-mono text-base text-stone-900">
+                        {total.toLocaleString()} ₫
+                      </td>
+                    </tr>
                   );
                 })()}
               </tbody>

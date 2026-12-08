@@ -33,6 +33,15 @@ export default function ApartmentDetailModal({
   const [loadingMembers, setLoadingMembers] = useState(false);
   const [deletingMember, setDeletingMember] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [apartmentStatus, setApartmentStatus] = useState(
+    apartment?.status || "AVAILABLE"
+  );
+
+  useEffect(() => {
+    if (apartment) {
+      setApartmentStatus(apartment.status);
+    }
+  }, [apartment]);
 
   // Tải danh sách thành viên đang cư trú
   const loadMembers = useCallback(async () => {
@@ -44,13 +53,28 @@ export default function ApartmentDetailModal({
         ? res.data
         : res.data?.content || res.data?.data || [];
       setMembers(data);
+
+      // Nếu căn hộ không còn thành viên nào cư trú:
+      // - Nếu căn hộ có chủ sở hữu: Trạng thái là OWNER_NOT_OCCUPIED (Đã mua chưa ở)
+      // - Nếu căn hộ không có chủ sở hữu: Trạng thái là AVAILABLE (Còn trống)
+      const hasOwner = Boolean(apartment.ownerName || apartment.ownerId);
+      const expectedStatus = hasOwner ? "OWNER_NOT_OCCUPIED" : "AVAILABLE";
+
+      if (
+        data.length === 0 &&
+        apartment.status !== "MAINTENANCE" &&
+        apartment.status !== expectedStatus
+      ) {
+        setApartmentStatus(expectedStatus);
+        apartmentApi.updateStatus(apartment.id, expectedStatus).catch(() => {});
+      }
     } catch (err) {
       console.error("Lỗi khi tải thành viên căn hộ:", err);
       setMembers([]);
     } finally {
       setLoadingMembers(false);
     }
-  }, [apartment?.id]);
+  }, [apartment?.id, apartment?.status, apartment?.ownerName, apartment?.ownerId]);
 
   useEffect(() => {
     if (show && apartment?.id) {
@@ -69,10 +93,24 @@ export default function ApartmentDetailModal({
           apartment.apartmentCode || apartment.roomNumber
         }!`
       );
-      setMembers((prev) => prev.filter((m) => m.id !== deletingMember.id));
+      const remainingList = members.filter((m) => m.id !== deletingMember.id);
+      setMembers(remainingList);
       setDeletingMember(null);
+
+      const hasOwner = Boolean(apartment.ownerName || apartment.ownerId);
+      let nextStatus = apartmentStatus;
+      if (remainingList.length === 0) {
+        nextStatus = hasOwner ? "OWNER_NOT_OCCUPIED" : "AVAILABLE";
+        setApartmentStatus(nextStatus);
+        try {
+          await apartmentApi.updateStatus(apartment.id, nextStatus);
+        } catch (errStatus) {
+          console.warn("Lỗi cập nhật trạng thái căn hộ:", errStatus);
+        }
+      }
+
       if (onMemberDeleted) {
-        onMemberDeleted(apartment.id);
+        onMemberDeleted(apartment.id, remainingList.length, nextStatus);
       }
     } catch (err) {
       console.error("Lỗi khi xóa thành viên:", err);
@@ -242,7 +280,7 @@ export default function ApartmentDetailModal({
                 <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: "#0f172a", letterSpacing: "-0.01em" }}>
                   Căn Hộ {apartment.apartmentCode || apartment.roomNumber}
                 </h3>
-                {renderStatusBadge(apartment.status)}
+                {renderStatusBadge(apartmentStatus || apartment.status)}
               </div>
               <p
                 style={{
@@ -375,12 +413,12 @@ export default function ApartmentDetailModal({
                 style={{
                   fontSize: 14,
                   fontWeight: 700,
-                  color: getStatusConfig(apartment.status).color,
+                  color: getStatusConfig(apartmentStatus || apartment.status).color,
                   display: "block",
                   marginTop: 2,
                 }}
               >
-                {getStatusConfig(apartment.status).detailLabel}
+                {getStatusConfig(apartmentStatus || apartment.status).detailLabel}
               </strong>
               <span style={{ fontSize: 11, color: "#94a3b8", display: "block", marginTop: 2 }}>
                 Trạng thái sử dụng
@@ -533,7 +571,7 @@ export default function ApartmentDetailModal({
                         />
                         {isOwnerLivingHere
                           ? "Đang sinh sống tại căn (Chính chủ)"
-                          : apartment.status === "RENTED"
+                          : (apartmentStatus || apartment.status) === "RENTED"
                           ? "Không cư trú tại đây (Đang cho thuê)"
                           : "Không đăng ký lưu trú tại căn"}
                       </div>

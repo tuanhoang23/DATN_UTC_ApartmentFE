@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Home,
@@ -20,17 +20,27 @@ import {
   Menu,
   Receipt,
   RefreshCw,
-  Copy,
   Info,
-  Lock,
   Key,
-  Check
+  Check,
+  Maximize2,
+  ChevronRight,
+  ChevronDown
 } from "lucide-react";
 import "../../assets/css/AdminDashboard.css";
 import { doLogout, getAuthUser } from "../../utils/auth";
+import { getApartmentUserRole } from "../../utils/apartmentRole";
 import { toast } from "react-toastify";
 import ResidentVehicleList from "../../components/vehicles/ResidentVehicleList";
 import ResidentFacilityBooking from "../../components/facilities/ResidentFacilityBooking";
+import ResidentVisitorList from "../../components/visitors/ResidentVisitorList";
+import AccountProfileView from "../../components/common/AccountProfileView";
+import ResidentNoticesView from "../../components/common/ResidentNoticesView";
+import NoticeDetailModal from "../../components/common/NoticeDetailModal";
+import NoticeTable from "../../components/common/NoticeTable";
+import ConfirmModal from "../../components/common/ConfirmModal";
+import ResidentApartmentsView from "../../components/apartments/ResidentApartmentsView";
+import ResidentPaymentQrModal from "../../components/finance/ResidentPaymentQrModal";
 import vehicleApi from "../../api/vehicleApi";
 import maintenanceApi from "../../api/maintenanceApi";
 import notificationApi from "../../api/notificationApi";
@@ -47,12 +57,16 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
   const [collapsed, setCollapsed] = useState(false);
   const [activeMenu, setActiveMenu] = useState(initialView);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showAptDropdown, setShowAptDropdown] = useState(false);
+  const aptDropdownRef = useRef(null);
   const [showPayModal, setShowPayModal] = useState(false);
   const [selectedBillForPay, setSelectedBillForPay] = useState(null);
   const [qrPaymentData, setQrPaymentData] = useState(null);
   const [loadingQr, setLoadingQr] = useState(false);
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [showDetailModal, setShowDetailModal] = useState(null);
+  const [cancelRequestId, setCancelRequestId] = useState(null);
+  const [cancellingRequest, setCancellingRequest] = useState(false);
 
   // State dữ liệu thực tế từ Backend
   const [userProfile, setUserProfile] = useState(null);
@@ -104,15 +118,15 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
         setUserProfile(meData);
         if (meData.apartmentId) setApartmentId(meData.apartmentId);
         if (meData.apartmentCode) setApartmentCode(meData.apartmentCode);
+        setLoadingData((prev) => ({ ...prev, profile: false }));
         return;
       }
     } catch {
       // Nếu chưa có hồ sơ cư dân thì fallback về userApi
     }
 
-    if (!authUser?.userId) return;
     try {
-      const res = await userApi.getById(authUser.userId);
+      const res = await userApi.getMyProfile();
       const data = res?.data?.data || res?.data;
       if (data) {
         setUserProfile(data);
@@ -122,23 +136,44 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
     } finally {
       setLoadingData((prev) => ({ ...prev, profile: false }));
     }
-  }, [authUser?.userId]);
+  }, []);
 
   // 2. Tải danh sách căn hộ cư dân sở hữu / cư trú từ Backend
   const fetchMyApartments = useCallback(async () => {
     setLoadingApartments(true);
     try {
       const res = await apartmentApi.getMyApartments();
-      const list = res?.data?.data || res?.data || [];
-      if (Array.isArray(list) && list.length > 0) {
+      const rawList = res?.data?.data || res?.data || [];
+      if (Array.isArray(rawList) && rawList.length > 0) {
+        // Chuẩn hóa dữ liệu căn hộ: đồng bộ tuyệt đối giữa trạng thái admin và cư dân
+        const list = rawList.map((apt) => {
+          const isOwnerOccupied = apt.status === "OWNER_OCCUPIED";
+          const isResiding = apt.roleType === "RESIDING";
+          const isLiving = Boolean(
+            apt.isLivingHere ??
+            apt.livingHere ??
+            isOwnerOccupied ??
+            isResiding
+          );
+          const canManage = Boolean(
+            apt.canManage ?? isLiving ?? isOwnerOccupied
+          );
+          return {
+            ...apt,
+            isLivingHere: isLiving,
+            livingHere: isLiving,
+            canManage: canManage,
+          };
+        });
+
         setMyApartments(list);
         setSelectedApartment((prev) => {
           if (prev) {
             const found = list.find((a) => a.apartmentId === prev.apartmentId);
             if (found) return found;
           }
-          // Ưu tiên chọn căn hộ đang ở (isLivingHere == true), fallback căn đầu tiên
-          const defaultApt = list.find((a) => a.isLivingHere) || list[0];
+          // Ưu tiên chọn căn hộ đang ở (isLivingHere == true hoặc OWNER_OCCUPIED), fallback căn đầu tiên
+          const defaultApt = list.find((a) => a.isLivingHere || a.status === "OWNER_OCCUPIED") || list[0];
           setApartmentId(defaultApt.apartmentId);
           setApartmentCode(defaultApt.apartmentCode || "");
           return defaultApt;
@@ -156,6 +191,25 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
     return [];
   }, []);
 
+  // Đóng dropdown chọn căn hộ khi nhấn Escape hoặc click ra ngoài
+  useEffect(() => {
+    if (!showAptDropdown) return;
+    const handleOutside = (e) => {
+      if (aptDropdownRef.current && !aptDropdownRef.current.contains(e.target)) {
+        setShowAptDropdown(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === "Escape") setShowAptDropdown(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [showAptDropdown]);
+
   // Chuyển đổi căn hộ đang xem
   const handleSwitchApartment = (targetAptId) => {
     const target = myApartments.find((a) => a.apartmentId === Number(targetAptId));
@@ -163,11 +217,8 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
       setSelectedApartment(target);
       setApartmentId(target.apartmentId);
       setApartmentCode(target.apartmentCode || "");
-      toast.info(
-        `Đã chuyển sang xem căn hộ ${target.apartmentCode} (${
-          target.isLivingHere ? "Đang cư trú" : "Cho thuê"
-        })`
-      );
+      const { headerTag } = getApartmentUserRole(target);
+      toast.info(`Đã chuyển sang xem căn hộ ${target.apartmentCode} (${headerTag})`);
     }
   };
 
@@ -202,12 +253,19 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
     setLoadingData((prev) => ({ ...prev, requests: true }));
     try {
       const res = await maintenanceApi.getMyRequests();
-      const list = res?.data?.data || res?.data || [];
-      setRequests(Array.isArray(list) ? list : []);
+      const rawList = res?.data?.data || res?.data || [];
+      const list = Array.isArray(rawList) ? rawList : [];
+      const sortedRequests = [...list].sort((a, b) => {
+        const dateB = new Date(b.createdAt || b.requestDate || 0).getTime();
+        const dateA = new Date(a.createdAt || a.requestDate || 0).getTime();
+        if (dateB !== dateA) return dateB - dateA;
+        return (b.id || 0) - (a.id || 0);
+      });
+      setRequests(sortedRequests);
 
       // Dự phòng nếu chưa có apartmentId
-      if (Array.isArray(list) && list.length > 0 && list[0].apartmentId) {
-        setApartmentId((prev) => prev || list[0].apartmentId);
+      if (sortedRequests.length > 0 && sortedRequests[0].apartmentId) {
+        setApartmentId((prev) => prev || sortedRequests[0].apartmentId);
       }
     } catch (err) {
       console.warn("Không thể tải danh sách yêu cầu kỹ thuật:", err);
@@ -233,7 +291,13 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
           : Array.isArray(raw?.data)
           ? raw.data
           : [];
-        setNotices(list);
+        const sortedNotices = [...list].sort((a, b) => {
+          const dateB = new Date(b.createdAt || 0).getTime();
+          const dateA = new Date(a.createdAt || 0).getTime();
+          if (dateB !== dateA) return dateB - dateA;
+          return (b.id || 0) - (a.id || 0);
+        });
+        setNotices(sortedNotices);
       }
 
       if (unreadRes.status === "fulfilled") {
@@ -267,8 +331,32 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
     setLoadingData((prev) => ({ ...prev, bills: true }));
     try {
       const res = await invoiceApi.getByApartment(aptId);
-      const list = res?.data?.data || res?.data || [];
-      setBills(Array.isArray(list) ? list : []);
+      const rawList = res?.data?.data || res?.data || [];
+      const list = Array.isArray(rawList) ? rawList : [];
+      const sortedBills = [...list]
+        .sort((a, b) => {
+          const dateB = new Date(b.billingMonth || b.createdAt || 0).getTime();
+          const dateA = new Date(a.billingMonth || a.createdAt || 0).getTime();
+          if (dateB !== dateA) return dateB - dateA;
+          return (b.id || 0) - (a.id || 0);
+        })
+        .map((bill) => {
+          const service = Number(bill.serviceFee ?? 0);
+          const parking = Number(bill.parkingFee ?? 0);
+          const facility = Number(bill.facilityFee ?? 0);
+          const other = Number(bill.otherFee ?? 0);
+          const calculatedTotal = service + parking + facility + other;
+          return {
+            ...bill,
+            electricityFee: 0,
+            waterFee: 0,
+            totalAmount:
+              calculatedTotal > 0
+                ? calculatedTotal
+                : Number(bill.totalAmount ?? 0),
+          };
+        });
+      setBills(sortedBills);
     } catch (err) {
       console.warn("Không thể tải danh sách hóa đơn:", err);
       setBills([]);
@@ -297,6 +385,8 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
     fetchVehicles();
     fetchRequests();
     fetchNotices();
+    const interval = setInterval(fetchNotices, 20000);
+    return () => clearInterval(interval);
   }, [fetchUserProfile, fetchMyApartments, fetchVehicles, fetchRequests, fetchNotices]);
 
   // Khi apartmentId thay đổi, kích hoạt tải hóa đơn & thành viên của căn hộ đó
@@ -361,15 +451,23 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
   };
 
   // Cư dân hủy yêu cầu đã gửi (nếu đang ở trạng thái PENDING)
-  const handleCancelRequest = async (id) => {
-    if (!window.confirm("Bạn có chắc chắn muốn hủy yêu cầu sửa chữa này không?")) return;
+  const handleCancelRequest = (id) => {
+    setCancelRequestId(id);
+  };
+
+  const handleConfirmCancelRequest = async () => {
+    if (!cancelRequestId) return;
+    setCancellingRequest(true);
     try {
-      await maintenanceApi.cancel(id);
+      await maintenanceApi.cancel(cancelRequestId);
       toast.success("Đã hủy yêu cầu sửa chữa!");
+      setCancelRequestId(null);
       fetchRequests();
     } catch (err) {
       console.error("Lỗi hủy yêu cầu:", err);
       toast.error(err.response?.data?.message || "Không thể hủy yêu cầu");
+    } finally {
+      setCancellingRequest(false);
     }
   };
 
@@ -507,7 +605,13 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
           icon: Car,
           badge: residentVehicles.length > 0 ? `${residentVehicles.length} Xe` : null,
         },
+        {
+          label: "Khách đến thăm",
+          icon: QrCode,
+          badge: null,
+        },
         { label: "Đặt chỗ tiện ích", icon: Sparkles, badge: null },
+        { label: "Hồ sơ & Mật khẩu", icon: Key, badge: null },
       ],
     },
   ];
@@ -544,50 +648,6 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
           </div>
         </div>
 
-        {/* Thẻ căn hộ của cư dân */}
-        {!collapsed && (
-          <div className="mx-3.5 my-2 p-3 bg-stone-50 border border-stone-200 rounded-xl">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">Căn Hộ</span>
-              <div className="flex items-center gap-1">
-                {selectedApartment && (
-                  <span
-                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                      selectedApartment.isLivingHere
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-amber-100 text-amber-800"
-                    }`}
-                  >
-                    {selectedApartment.isLivingHere ? "Đang ở" : "Cho thuê"}
-                  </span>
-                )}
-                <span className="text-xs font-bold text-stone-900 bg-stone-200 px-2 py-0.5 rounded">
-                  {displayApartmentCode}
-                </span>
-              </div>
-            </div>
-            <div className="text-xs font-semibold text-stone-800 mt-1">{displayBuildingName}</div>
-            <div className="text-[11px] text-stone-500 mt-0.5 flex items-center justify-between">
-              <span>
-                {selectedApartment?.area
-                  ? `${selectedApartment.area} m²`
-                  : apartmentInfo?.area
-                  ? `${apartmentInfo.area} m²`
-                  : "Hồ sơ chính chủ"}
-              </span>
-              {myApartments.length > 1 && (
-                <button
-                  type="button"
-                  className="text-[11px] text-blue-600 hover:underline font-semibold"
-                  onClick={() => setActiveMenu("Căn hộ của tôi")}
-                >
-                  Đổi căn ({myApartments.length})
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
         {/* Scrollable Nav Items */}
         <nav className="sidebar-menu-scroll">
           {navigationSections.map((sec) => (
@@ -618,14 +678,18 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
 
         {/* Sidebar Footer */}
         <div className="sidebar-footer-box">
-          <div className="admin-user-card">
+          <div
+            className="admin-user-card cursor-pointer hover:bg-stone-100/80 transition-colors rounded-xl"
+            onClick={() => setActiveMenu("Hồ sơ & Mật khẩu")}
+            title="Xem hồ sơ cá nhân & Đổi mật khẩu"
+          >
             <div className="user-avatar-circle bg-blue-600 text-white">
               {displayName.substring(0, 2).toUpperCase()}
             </div>
             {!collapsed && (
               <div className="user-text-details">
                 <span className="user-display-name">{displayName}</span>
-                <span className="user-role-tag">Cư Dân</span>
+                <span className="user-role-tag">Cư Dân • Hồ sơ & Mật khẩu</span>
               </div>
             )}
           </div>
@@ -646,39 +710,116 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
               <Menu size={18} />
             </button>
 
-            <div className="flex items-center gap-2 text-sm font-semibold text-stone-800">
-              <Home size={16} className="text-blue-600 shrink-0" />
-              {myApartments.length > 1 ? (
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs text-stone-500 hidden sm:inline">Căn hộ:</span>
-                  <select
-                    value={selectedApartment?.apartmentId || apartmentId || ""}
-                    onChange={(e) => handleSwitchApartment(Number(e.target.value))}
-                    className="text-xs font-bold text-stone-900 bg-white hover:bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-1.5 shadow-sm cursor-pointer outline-none transition"
+            <div className="resident-header-apt-strip">
+              {/* 1. Bộ chọn căn hộ */}
+              <div className="header-apt-dropdown-wrap" ref={aptDropdownRef}>
+                {myApartments.length > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAptDropdown((prev) => !prev)}
+                    aria-expanded={showAptDropdown}
+                    aria-label="Chọn căn hộ đang thao tác"
+                    className={`header-apt-trigger ${showAptDropdown ? "open" : ""}`}
                   >
-                    {myApartments.map((apt) => (
-                      <option key={apt.apartmentId} value={apt.apartmentId}>
-                        {apt.apartmentCode} - {apt.buildingName || "Tòa nhà"} ({apt.isLivingHere ? "Đang ở" : "Cho thuê"})
-                      </option>
-                    ))}
-                  </select>
-                  {selectedApartment && (
-                    <span
-                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                        selectedApartment.canManage
-                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                          : "bg-amber-50 text-amber-700 border border-amber-200"
+                    <Building2 size={15} className="text-stone-500 shrink-0" />
+                    <span className="font-bold text-stone-900">{displayApartmentCode}</span>
+                    <span className="text-stone-300">•</span>
+                    <span className="text-stone-600 font-medium">{displayBuildingName}</span>
+                    <ChevronDown
+                      size={14}
+                      className={`text-stone-400 transition-transform duration-150 shrink-0 ${
+                        showAptDropdown ? "rotate-180 text-stone-900" : ""
                       }`}
-                    >
-                      {selectedApartment.canManage ? "Đang cư trú" : "Cho thuê (Chỉ xem)"}
-                    </span>
-                  )}
+                    />
+                  </button>
+                ) : (
+                  <div className="header-apt-trigger" style={{ cursor: "default" }}>
+                    <Building2 size={15} className="text-stone-500 shrink-0" />
+                    <span className="font-bold text-stone-900">{displayApartmentCode}</span>
+                    <span className="text-stone-300">•</span>
+                    <span className="text-stone-600 font-medium">{displayBuildingName}</span>
+                  </div>
+                )}
+
+                {showAptDropdown && myApartments.length > 1 && (
+                  <div className="header-apt-menu" role="listbox">
+                    <div className="header-apt-menu-title">
+                      Chọn căn hộ ({myApartments.length})
+                    </div>
+                    {myApartments.map((apt) => {
+                      const isActive =
+                        apt.apartmentId === (selectedApartment?.apartmentId || apartmentId);
+                      const roleInfo = getApartmentUserRole(apt);
+
+                      return (
+                        <button
+                          key={apt.apartmentId}
+                          type="button"
+                          onClick={() => {
+                            handleSwitchApartment(apt.apartmentId);
+                            setShowAptDropdown(false);
+                          }}
+                          className={`header-apt-option ${isActive ? "selected" : ""}`}
+                        >
+                          <div className="flex items-center gap-2 text-xs min-w-0">
+                            <span className="font-bold text-stone-900">{apt.apartmentCode}</span>
+                            <span className="text-stone-300">•</span>
+                            <span className="text-stone-600 truncate">
+                              {apt.buildingName || "Tòa nhà"}
+                            </span>
+                            {apt.area && (
+                              <>
+                                <span className="text-stone-300">•</span>
+                                <span className="font-mono text-stone-500 tabular-nums">
+                                  {apt.area} m²
+                                </span>
+                              </>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`status-pill ${
+                                roleInfo.isRentedOutView ? "warning" : "success"
+                              }`}
+                            >
+                              {roleInfo.headerTag}
+                            </span>
+                            {isActive && <Check size={14} className="text-blue-600 shrink-0" />}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* 2. Diện tích (nằm ngang tách biệt, cùng chiều cao 36px) */}
+              {(selectedApartment?.area || apartmentInfo?.area) && (
+                <div className="header-apt-chip hide-mobile">
+                  <Maximize2 size={13} className="text-stone-400 shrink-0" />
+                  <span>{selectedApartment?.area || apartmentInfo?.area} m²</span>
                 </div>
-              ) : (
-                <span>
-                  Căn hộ: <strong className="text-stone-900">{displayApartmentCode}</strong> ({displayBuildingName})
-                </span>
               )}
+
+              {/* 3. Trạng thái cư trú (nằm ngang tách biệt, cùng chiều cao 36px) */}
+              {selectedApartment && (() => {
+                const selectedRoleInfo = getApartmentUserRole(selectedApartment);
+                return (
+                  <div
+                    className={`header-apt-chip hide-mobile ${
+                      selectedRoleInfo.isRentedOutView ? "status-rented" : "status-active"
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        selectedRoleInfo.isRentedOutView ? "bg-amber-600" : "bg-emerald-600"
+                      }`}
+                    />
+                    <span>{selectedRoleInfo.headerTag}</span>
+                  </div>
+                );
+              })()}
             </div>
           </div>
 
@@ -782,7 +923,7 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
           )}
 
           {/* Banner thông báo chế độ Chỉ xem đối với căn hộ đang cho thuê */}
-          {selectedApartment && !selectedApartment.canManage && (
+          {selectedApartment && selectedApartment.status === "RENTED" && !selectedApartment.isLivingHere && !selectedApartment.canManage && (
             <div className="mb-4 p-4 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 rounded-xl text-xs text-amber-950 flex items-start gap-3 shadow-sm">
               <AlertCircle size={20} className="text-amber-600 shrink-0 mt-0.5" />
               <div className="flex-1">
@@ -817,6 +958,13 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
                     onClick={() => setActiveMenu("Hóa đơn & Thanh toán")}
                   >
                     <Receipt size={14} /> Xem Hóa Đơn
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setActiveMenu("Khách đến thăm")}
+                  >
+                    <QrCode size={14} /> Cấp Thẻ Khách
                   </button>
                   {selectedApartment?.canManage ? (
                     <button
@@ -910,119 +1058,167 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
                 </div>
               </div>
 
-              {/* Layout 2 cột: Hóa đơn chờ nộp & Bảng thông báo BQL */}
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mt-5">
-                {/* Cột trái: Hóa đơn mới nhất */}
-                <div className="lg:col-span-2 surface-box">
-                  <div className="surface-box-header">
+              {/* Layout bảng ngang: Hóa đơn mới nhất & Thông báo từ BQL */}
+              <div className="space-y-5 mt-5">
+                {/* Khối 1: Hóa đơn mới nhất dạng bảng ngang */}
+                <div className="surface-box overflow-hidden" style={{ padding: 0 }}>
+                  <div
+                    className="surface-box-header"
+                    style={{
+                      padding: "14px 18px",
+                      marginBottom: 0,
+                      borderBottom: "1px solid var(--ad-border)",
+                    }}
+                  >
                     <div className="box-title-group">
                       <h3>Hóa Đơn Dịch Vụ Mới Nhất</h3>
                       <p>Danh sách các kỳ phí sinh hoạt, phí dịch vụ quản lý và gửi xe</p>
                     </div>
-                    {unpaidBills.length > 0 ? (
-                      <span className="status-pill warning">{unpaidBills.length} Chờ thanh toán</span>
-                    ) : (
-                      <span className="status-pill success">Đã thanh toán đủ</span>
-                    )}
+                    <div className="flex items-center gap-3 shrink-0">
+                      {unpaidBills.length > 0 ? (
+                        <span className="status-pill warning">
+                          {unpaidBills.length} Chờ thanh toán
+                        </span>
+                      ) : (
+                        <span className="status-pill success">Đã thanh toán đủ</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setActiveMenu("Hóa đơn & Thanh toán")}
+                        className="text-xs font-semibold text-indigo-700 hover:text-indigo-900 inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+                      >
+                        Xem tất cả <ChevronRight size={14} />
+                      </button>
+                    </div>
                   </div>
 
-                  {unpaidBills.length > 0 ? (
-                    <div>
-                      <div className="p-4 border-b border-stone-100 bg-stone-50/50 flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                          <div className="text-xs text-stone-500">
-                            Mã hóa đơn: <strong>{unpaidBills[0].invoiceCode || `HD-${unpaidBills[0].id}`}</strong>
-                          </div>
-                          <div className="text-xl font-bold text-stone-900 mt-0.5">
-                            {Number(unpaidBills[0].totalAmount || 0).toLocaleString("vi-VN")} ₫
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          className="btn-brand-primary"
-                          onClick={() => handleOpenPay(unpaidBills[0])}
-                        >
-                          <CreditCard size={14} /> Thanh Toán Trực Tuyến
-                        </button>
-                      </div>
-
-                      <div className="divide-y divide-stone-100 text-xs">
-                        {unpaidBills[0].serviceFee > 0 && (
-                          <div className="p-3.5 flex items-center justify-between">
-                            <span className="text-stone-700 font-medium">Phí dịch vụ quản lý</span>
-                            <span className="font-semibold text-stone-900 font-mono">
-                              {Number(unpaidBills[0].serviceFee).toLocaleString("vi-VN")} ₫
-                            </span>
-                          </div>
-                        )}
-                        {unpaidBills[0].electricityFee > 0 && (
-                          <div className="p-3.5 flex items-center justify-between">
-                            <span className="text-stone-700 font-medium">Tiền điện sinh hoạt</span>
-                            <span className="font-semibold text-stone-900 font-mono">
-                              {Number(unpaidBills[0].electricityFee).toLocaleString("vi-VN")} ₫
-                            </span>
-                          </div>
-                        )}
-                        {unpaidBills[0].waterFee > 0 && (
-                          <div className="p-3.5 flex items-center justify-between">
-                            <span className="text-stone-700 font-medium">Tiền nước sinh hoạt</span>
-                            <span className="font-semibold text-stone-900 font-mono">
-                              {Number(unpaidBills[0].waterFee).toLocaleString("vi-VN")} ₫
-                            </span>
-                          </div>
-                        )}
-                        {unpaidBills[0].parkingFee > 0 && (
-                          <div className="p-3.5 flex items-center justify-between">
-                            <span className="text-stone-700 font-medium">Phí trông giữ xe</span>
-                            <span className="font-semibold text-stone-900 font-mono">
-                              {Number(unpaidBills[0].parkingFee).toLocaleString("vi-VN")} ₫
-                            </span>
-                          </div>
-                        )}
-                      </div>
+                  {bills.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-stone-500">
+                      {loadingData.bills
+                        ? "Đang tải dữ liệu hóa đơn..."
+                        : "Hiện chưa có hóa đơn nào được phát hành cho căn hộ này."}
                     </div>
                   ) : (
-                    <div className="p-8 text-center text-xs text-stone-500">
-                      {bills.length === 0 ? "Hiện chưa có hóa đơn nào được phát hành cho căn hộ này." : "Tuyệt vời! Căn hộ của bạn không còn khoản phí nào chưa thanh toán."}
+                    <div className="data-table-responsive">
+                      <table className="modern-table">
+                        <thead>
+                          <tr>
+                            <th>Mã Hóa Đơn</th>
+                            <th>Chi Tiết Khoản Phí</th>
+                            <th>Tổng Tiền</th>
+                            <th>Trạng Thái</th>
+                            <th style={{ textAlign: "right" }}>Thao Tác</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {bills.slice(0, 5).map((b) => {
+                            const feeParts = [];
+                            if (Number(b.serviceFee) > 0) {
+                              feeParts.push(`Dịch vụ: ${Number(b.serviceFee).toLocaleString("vi-VN")} ₫`);
+                            }
+                            if (Number(b.parkingFee) > 0) {
+                              feeParts.push(`Gửi xe: ${Number(b.parkingFee).toLocaleString("vi-VN")} ₫`);
+                            }
+                            if (Number(b.facilityFee) > 0) {
+                              feeParts.push(`Tiện ích: ${Number(b.facilityFee).toLocaleString("vi-VN")} ₫`);
+                            }
+                            if (Number(b.otherFee) > 0) {
+                              feeParts.push(`Khác: ${Number(b.otherFee).toLocaleString("vi-VN")} ₫`);
+                            }
+
+                            return (
+                              <tr key={b.id}>
+                                <td className="whitespace-nowrap">
+                                  <div className="font-semibold font-mono text-stone-900 text-xs tabular-nums">
+                                    {b.invoiceCode || `HD-${b.id}`}
+                                  </div>
+                                  <div className="resident-sub-info">
+                                    {b.billingMonth
+                                      ? `Tháng ${new Date(b.billingMonth).toLocaleDateString("vi-VN", {
+                                          month: "2-digit",
+                                          year: "numeric",
+                                        })}`
+                                      : "Kỳ phí"}
+                                  </div>
+                                </td>
+                                <td>
+                                  <div className="text-xs text-stone-600 leading-relaxed max-w-[240px]">
+                                    {feeParts.length > 0 ? feeParts.join(" • ") : "Phí quản lý căn hộ"}
+                                  </div>
+                                </td>
+                                <td className="whitespace-nowrap">
+                                  <div className="font-bold text-sm text-stone-900 font-mono tabular-nums">
+                                    {Number(b.totalAmount || 0).toLocaleString("vi-VN")} ₫
+                                  </div>
+                                  <div className="resident-sub-info tabular-nums">
+                                    Hạn: {b.dueDate ? new Date(b.dueDate).toLocaleDateString("vi-VN") : "--"}
+                                  </div>
+                                </td>
+                                <td className="whitespace-nowrap">
+                                  {b.status === "PAID" ? (
+                                    <span className="status-pill success">Đã thanh toán</span>
+                                  ) : b.status === "OVERDUE" ? (
+                                    <span className="status-pill danger">Quá hạn</span>
+                                  ) : (
+                                    <span className="status-pill warning">Chờ thanh toán</span>
+                                  )}
+                                </td>
+                                <td className="whitespace-nowrap" style={{ textAlign: "right" }}>
+                                  {b.status !== "PAID" ? (
+                                    <button
+                                      type="button"
+                                      className="btn-brand-primary text-xs"
+                                      style={{ padding: "5px 11px", fontSize: 12 }}
+                                      onClick={() => handleOpenPay(b)}
+                                    >
+                                      <CreditCard size={13} /> Thanh Toán
+                                    </button>
+                                  ) : (
+                                    <span className="text-xs text-emerald-600 font-medium inline-flex items-center justify-end gap-1">
+                                      <CheckCircle2 size={13} /> Hoàn tất
+                                    </span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
                     </div>
                   )}
                 </div>
 
-                {/* Cột phải: Thông báo bảng tin */}
-                <div className="surface-box">
-                  <div className="surface-box-header">
+                {/* Khối 2: Thông báo từ Ban Quản Lý dạng bảng ngang */}
+                <div className="surface-box overflow-hidden" style={{ padding: 0 }}>
+                  <div
+                    className="surface-box-header"
+                    style={{ padding: "14px 18px", marginBottom: 0, borderBottom: "1px solid var(--ad-border)" }}
+                  >
                     <div className="box-title-group">
-                      <h3>Bảng Tin Tòa Nhà</h3>
-                      <p>Thông báo mới nhất từ BQL</p>
+                      <h3>Thông Báo Từ BQL</h3>
+                      <p>Cập nhật mới nhất từ Ban Quản Lý tòa nhà</p>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      {unreadCount > 0 && (
+                        <span className="status-pill info">{unreadCount} Chưa đọc</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setActiveMenu("Thông báo từ BQL")}
+                        className="text-xs font-semibold text-indigo-700 hover:text-indigo-900 inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+                      >
+                        Xem tất cả <ChevronRight size={14} />
+                      </button>
                     </div>
                   </div>
 
-                  <div className="p-4 flex flex-col gap-3">
-                    {notices.length === 0 ? (
-                      <div className="p-6 text-center text-xs text-stone-400">
-                        Chưa có thông báo mới từ Ban Quản Lý
-                      </div>
-                    ) : (
-                      notices.slice(0, 3).map((n) => (
-                        <div
-                          key={n.id}
-                          className="p-3 bg-stone-50 border border-stone-200 rounded-xl hover:border-stone-300 transition-colors cursor-pointer"
-                          onClick={() => handleOpenNotice(n)}
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className={`status-pill ${n.isRead ? "" : "info"}`}>
-                              {n.notificationType || "Thông báo"}
-                            </span>
-                            <span className="text-[11px] text-stone-400">
-                              {n.createdAt ? new Date(n.createdAt).toLocaleDateString("vi-VN") : ""}
-                            </span>
-                          </div>
-                          <div className="font-semibold text-xs text-stone-900 mt-2 line-clamp-1">{n.title}</div>
-                          <p className="text-[11px] text-stone-500 mt-1 line-clamp-2 leading-relaxed">{n.content}</p>
-                        </div>
-                      ))
-                    )}
-                  </div>
+                  {notices.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-stone-400">
+                      Chưa có thông báo mới từ Ban Quản Lý
+                    </div>
+                  ) : (
+                    <NoticeTable notices={notices.slice(0, 5)} onOpenNotice={handleOpenNotice} />
+                  )}
                 </div>
               </div>
             </>
@@ -1030,163 +1226,13 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
 
           {/* ================= TAB CĂN HỘ CỦA TÔI ================= */}
           {activeMenu === "Căn hộ của tôi" && (
-            <div className="space-y-4">
-              <div className="dash-hero-banner">
-                <div>
-                  <h2 className="dash-heading-title">Danh Sách Căn Hộ Sở Hữu & Cư Trú</h2>
-                  <p className="dash-heading-subtitle">
-                    Quản lý toàn bộ danh mục bất động sản căn hộ bạn sở hữu hoặc đang sinh sống. Chọn căn hộ tương ứng để tra cứu thông tin chi tiết và lịch sử phí.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={fetchMyApartments}
-                  disabled={loadingApartments}
-                >
-                  <RefreshCw size={14} className={loadingApartments ? "animate-spin" : ""} /> Làm Mới
-                </button>
-              </div>
-
-              {myApartments.length === 0 ? (
-                <div className="surface-box p-12 text-center text-stone-400 text-xs">
-                  {loadingApartments
-                    ? "Đang tải danh sách căn hộ..."
-                    : "Tài khoản của bạn hiện chưa được liên kết với căn hộ nào trong hệ thống."}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {myApartments.map((apt) => {
-                    const isSelected = selectedApartment?.apartmentId === apt.apartmentId;
-                    const isLiving = apt.isLivingHere;
-                    return (
-                      <div
-                        key={apt.apartmentId}
-                        className={`surface-box p-5 flex flex-col justify-between transition-all rounded-2xl border ${
-                          isSelected
-                            ? "ring-2 ring-blue-500 border-blue-400 shadow-md bg-blue-50/20"
-                            : "border-stone-200 hover:border-stone-300 hover:shadow-sm"
-                        }`}
-                      >
-                        <div>
-                          {/* Header card */}
-                          <div className="flex items-center justify-between mb-3">
-                            <div className="flex items-center gap-2.5">
-                              <div
-                                className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm ${
-                                  isLiving
-                                    ? "bg-emerald-100 text-emerald-800"
-                                    : "bg-amber-100 text-amber-800"
-                                }`}
-                              >
-                                <Building2 size={20} />
-                              </div>
-                              <div>
-                                <span className="font-extrabold text-base text-stone-900 block leading-tight">
-                                  {apt.apartmentCode}
-                                </span>
-                                <span className="text-[11px] text-stone-500">
-                                  {apt.buildingName || "Tòa nhà"} • Tầng {apt.floorNumber || "--"}
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="flex flex-col items-end gap-1">
-                              {isLiving ? (
-                                <span className="status-pill success font-semibold">
-                                  <CheckCircle2 size={12} /> Đang cư trú
-                                </span>
-                              ) : (
-                                <span className="status-pill warning font-semibold">
-                                  <Lock size={12} /> Đang cho thuê
-                                </span>
-                              )}
-                              {isSelected && (
-                                <span className="text-[10px] font-bold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-full border border-blue-200">
-                                  Đang xem
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Chi tiết thông số căn hộ */}
-                          <div className="grid grid-cols-2 gap-2 p-3 bg-stone-50 rounded-xl my-3 text-xs border border-stone-100">
-                            <div>
-                              <span className="text-stone-400 block text-[11px]">Diện tích</span>
-                              <strong className="text-stone-800">
-                                {apt.area ? `${apt.area} m²` : "--"}
-                              </strong>
-                            </div>
-                            <div>
-                              <span className="text-stone-400 block text-[11px]">Số phòng</span>
-                              <strong className="text-stone-800">
-                                {apt.numberOfRooms ? `${apt.numberOfRooms} Phòng` : "--"}
-                              </strong>
-                            </div>
-                            <div>
-                              <span className="text-stone-400 block text-[11px]">Hiện trạng căn</span>
-                              <strong className="text-stone-800">
-                                {apt.status === "OWNER_OCCUPIED"
-                                  ? "Chủ hộ đang ở"
-                                  : apt.status === "RENTED"
-                                  ? "Đang cho thuê"
-                                  : apt.status || "--"}
-                              </strong>
-                            </div>
-                            <div>
-                              <span className="text-stone-400 block text-[11px]">Quyền sở hữu</span>
-                              <strong className="text-stone-800">
-                                {apt.ownershipStatus || "Chính chủ"}
-                              </strong>
-                            </div>
-                          </div>
-
-                          {/* Quyền hạn của chủ hộ */}
-                          <div className="text-xs mt-2 space-y-1.5 leading-relaxed">
-                            {isLiving ? (
-                              <div className="flex items-start gap-1.5 text-emerald-700 bg-emerald-50/50 p-2 rounded-lg border border-emerald-100">
-                                <CheckCircle2 size={14} className="shrink-0 mt-0.5" />
-                                <span>
-                                  <strong>Toàn quyền sử dụng:</strong> Gửi phản ánh kỹ thuật, đăng ký vé xe, thanh toán hóa đơn sinh hoạt.
-                                </span>
-                              </div>
-                            ) : (
-                              <div className="flex items-start gap-1.5 text-amber-800 bg-amber-50/50 p-2 rounded-lg border border-amber-200">
-                                <Lock size={14} className="shrink-0 mt-0.5 text-amber-600" />
-                                <span>
-                                  <strong>Chế độ chỉ xem:</strong> Chỉ xem thông tin tài sản và lịch sử hóa đơn. Quyền sinh hoạt do người thuê thực hiện.
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Nút hành động */}
-                        <div className="mt-4 pt-3 border-t border-stone-100">
-                          {isSelected ? (
-                            <button
-                              type="button"
-                              className="btn-secondary w-full justify-center text-xs text-blue-700 bg-blue-50 border-blue-200 font-semibold cursor-default"
-                              disabled
-                            >
-                              <CheckCircle2 size={13} /> Căn hộ đang được chọn
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="btn-brand-primary w-full justify-center text-xs py-2"
-                              onClick={() => handleSwitchApartment(apt.apartmentId)}
-                            >
-                              Chuyển Sang Căn Này
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            <ResidentApartmentsView
+              myApartments={myApartments}
+              selectedApartment={selectedApartment}
+              loading={loadingApartments}
+              onRefresh={fetchMyApartments}
+              onSwitchApartment={handleSwitchApartment}
+            />
           )}
 
           {/* ================= TAB HÓA ĐƠN & THANH TOÁN ================= */}
@@ -1245,8 +1291,7 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
                           <td>
                             <div className="text-xs text-stone-600 space-y-0.5">
                               {Number(b.serviceFee) > 0 && <div>• Phí dịch vụ: <strong>{Number(b.serviceFee).toLocaleString("vi-VN")} ₫</strong></div>}
-                              {Number(b.electricityFee) > 0 && <div>• Tiền điện: <strong>{Number(b.electricityFee).toLocaleString("vi-VN")} ₫</strong></div>}
-                              {Number(b.waterFee) > 0 && <div>• Tiền nước: <strong>{Number(b.waterFee).toLocaleString("vi-VN")} ₫</strong></div>}
+
                               {Number(b.parkingFee) > 0 && <div>• Phí gửi xe: <strong>{Number(b.parkingFee).toLocaleString("vi-VN")} ₫</strong></div>}
                               {Number(b.facilityFee) > 0 && <div>• Phí tiện ích: <strong>{Number(b.facilityFee).toLocaleString("vi-VN")} ₫</strong></div>}
                               {Number(b.otherFee) > 0 && <div>• Phí khác: <strong>{Number(b.otherFee).toLocaleString("vi-VN")} ₫</strong></div>}
@@ -1410,58 +1455,14 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
 
           {/* ================= TAB THÔNG BÁO TỪ BQL ================= */}
           {activeMenu === "Thông báo từ BQL" && (
-            <div className="space-y-4">
-              <div className="dash-hero-banner">
-                <div>
-                  <h2 className="dash-heading-title">Bảng Tin & Thông Báo Tòa Nhà</h2>
-                  <p className="dash-heading-subtitle">
-                    Toàn bộ thông báo, lịch cắt điện/nước bảo trì và tin tức nội bộ từ Ban Quản Lý chung cư.
-                  </p>
-                </div>
-                {unreadCount > 0 && (
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={handleMarkReadAll}
-                  >
-                    Đánh Dấu Đã Đọc Tất Cả
-                  </button>
-                )}
-              </div>
-
-              {notices.length === 0 ? (
-                <div className="surface-box p-12 text-center text-stone-400 text-xs">
-                  {loadingData.notices ? "Đang tải thông báo..." : "Hiện chưa có thông báo nào từ Ban Quản Lý."}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {notices.map((n) => (
-                    <div
-                      key={n.id}
-                      className={`surface-box p-5 flex flex-col justify-between cursor-pointer hover:border-stone-300 transition ${!n.isRead ? "border-blue-300 bg-blue-50/20" : ""}`}
-                      onClick={() => handleOpenNotice(n)}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between mb-3">
-                          <span className={`status-pill ${!n.isRead ? "info" : ""}`}>
-                            {n.notificationType || "Thông báo chung"}
-                          </span>
-                          <span className="text-xs text-stone-400">
-                            {n.createdAt ? new Date(n.createdAt).toLocaleDateString("vi-VN") : ""}
-                          </span>
-                        </div>
-                        <h4 className="font-bold text-base text-stone-900 mb-2 leading-snug">{n.title}</h4>
-                        <p className="text-xs text-stone-600 leading-relaxed line-clamp-3">{n.content}</p>
-                      </div>
-                      <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between text-xs text-stone-400">
-                        <span>Trạng thái: <strong>{n.isRead ? "Đã xem" : "Chưa xem"}</strong></span>
-                        <span className="text-blue-600 font-medium hover:underline">Chi tiết &rarr;</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            <ResidentNoticesView
+              notices={notices}
+              unreadCount={unreadCount}
+              loading={loadingData.notices}
+              onOpenNotice={handleOpenNotice}
+              onMarkReadAll={handleMarkReadAll}
+              onRefresh={fetchNotices}
+            />
           )}
 
           {/* ================= TAB THÀNH VIÊN CĂN HỘ ================= */}
@@ -1542,6 +1543,16 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
             />
           )}
 
+          {/* ================= TAB KHÁCH ĐẾN THĂM (MÃ QR) ================= */}
+          {activeMenu === "Khách đến thăm" && (
+            <ResidentVisitorList
+              apartmentCode={displayApartmentCode}
+              residentName={displayName}
+              buildingName={displayBuildingName}
+              canManage={selectedApartment ? selectedApartment.canManage : true}
+            />
+          )}
+
           {/* ================= TAB ĐẶT CHỖ TIỆN ÍCH ================= */}
           {activeMenu === "Đặt chỗ tiện ích" && (
             <ResidentFacilityBooking
@@ -1549,133 +1560,30 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
               residentName={displayName}
             />
           )}
+
+          {/* ================= TAB HỒ SƠ & MẬT KHẨU ================= */}
+          {activeMenu === "Hồ sơ & Mật khẩu" && (
+            <AccountProfileView residentProfileData={userProfile} />
+          )}
         </main>
       </div>
 
       {/* ================= MODAL THANH TOÁN VIETQR ================= */}
-      {showPayModal && selectedBillForPay && (
-        <div className="modal-overlay" onClick={() => setShowPayModal(false)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
-            <div className="modal-header">
-              <div className="flex items-center gap-2">
-                <QrCode size={18} className="text-stone-800" />
-                <h3 className="font-semibold text-base text-stone-900">Thanh Toán Hóa Đơn Trực Tuyến</h3>
-              </div>
-              <button type="button" className="table-action-btn" onClick={() => setShowPayModal(false)}>
-                <X size={16} />
-              </button>
-            </div>
-            <div className="modal-body text-center">
-              <div className="p-4 bg-stone-50 border border-stone-200 rounded-xl mb-4 text-left">
-                <div className="text-xs text-stone-500">Hóa đơn cần thanh toán:</div>
-                <div className="font-bold text-stone-900 text-sm">
-                  {selectedBillForPay.invoiceCode || `HD-${selectedBillForPay.id}`} - Căn hộ {displayApartmentCode}
-                </div>
-                <div className="text-xl font-bold text-stone-900 font-mono mt-1">
-                  {Number(selectedBillForPay.totalAmount || 0).toLocaleString("vi-VN")} ₫
-                </div>
-              </div>
-
-              {loadingQr ? (
-                <div className="py-12 text-center text-xs text-stone-400">
-                  <RefreshCw size={24} className="animate-spin mx-auto mb-2 text-stone-600" />
-                  Đang khởi tạo mã VietQR từ hệ thống ngân hàng...
-                </div>
-              ) : qrPaymentData ? (
-                <div className="space-y-4">
-                  {/* Ảnh QR ngân hàng thực tế */}
-                  <div className="p-3 bg-white border border-stone-200 rounded-2xl inline-block shadow-sm">
-                    {qrPaymentData.qrCode ? (
-                      <img
-                        src={qrPaymentData.qrCode}
-                        alt="VietQR Payment"
-                        className="w-56 h-auto mx-auto rounded-xl"
-                      />
-                    ) : (
-                      <div className="w-52 h-52 flex items-center justify-center text-xs text-stone-400">
-                        Không có hình ảnh QR
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Thông tin chuyển khoản sao chép */}
-                  <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl text-left text-xs space-y-1.5">
-                    <div className="flex justify-between items-center">
-                      <span className="text-stone-500">Ngân hàng:</span>
-                      <strong className="text-stone-900">{qrPaymentData.bankCode}</strong>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-stone-500">Số tài khoản:</span>
-                      <strong className="font-mono text-stone-900 text-sm flex items-center gap-1.5">
-                        {qrPaymentData.accountNumber}
-                        <button
-                          type="button"
-                          className="text-blue-600 hover:text-blue-800"
-                          title="Sao chép số tài khoản"
-                          onClick={() => {
-                            navigator.clipboard.writeText(qrPaymentData.accountNumber);
-                            toast.success("Đã chép số tài khoản!");
-                          }}
-                        >
-                          <Copy size={13} />
-                        </button>
-                      </strong>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-stone-500">Tên người thụ hưởng:</span>
-                      <strong className="text-stone-900">{qrPaymentData.accountName}</strong>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-stone-500">Nội dung chuyển khoản:</span>
-                      <strong className="font-mono text-blue-700 bg-blue-50 px-2 py-0.5 rounded text-xs flex items-center gap-1.5">
-                        {qrPaymentData.transferContent}
-                        <button
-                          type="button"
-                          className="text-blue-600 hover:text-blue-800"
-                          title="Sao chép nội dung chuyển khoản"
-                          onClick={() => {
-                            navigator.clipboard.writeText(qrPaymentData.transferContent);
-                            toast.success("Đã chép nội dung chuyển khoản!");
-                          }}
-                        >
-                          <Copy size={13} />
-                        </button>
-                      </strong>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="p-6 text-center text-xs text-rose-500">
-                  Không thể lấy thông tin thanh toán VietQR cho hóa đơn này. Vui lòng thanh toán trực tiếp tại quầy Lễ tân.
-                </div>
-              )}
-
-              <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-left text-xs text-amber-800 flex items-start gap-2 mt-3">
-                <ShieldCheck size={16} className="text-amber-600 mt-0.5 shrink-0" />
-                <div>
-                  <strong>Quy trình đối soát:</strong> Sau khi quý cư dân quét mã và chuyển khoản thành công với đúng cú pháp trên, Ban Quản Lý sẽ kiểm tra sao kê ngân hàng và xác nhận hóa đơn chuyển sang <em>Đã thanh toán</em>.
-                </div>
-              </div>
-            </div>
-            <div className="modal-footer">
-              <button
-                type="button"
-                className="btn-brand-primary w-full justify-center flex items-center gap-2"
-                onClick={() => {
-                  toast.success(
-                    "Đã ghi nhận thông tin chuyển khoản! Ban Quản Lý sẽ đối soát sao kê và xác nhận thanh toán cho bạn."
-                  );
-                  setShowPayModal(false);
-                  if (apartmentId) fetchApartmentData(apartmentId);
-                }}
-              >
-                <CheckCircle2 size={16} />
-                Tôi Đã Hoàn Tất Chuyển Khoản
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ResidentPaymentQrModal
+        isOpen={Boolean(showPayModal && selectedBillForPay)}
+        bill={selectedBillForPay}
+        apartmentCode={displayApartmentCode}
+        loading={loadingQr}
+        qrData={qrPaymentData}
+        onClose={() => setShowPayModal(false)}
+        onConfirmTransferred={() => {
+          toast.success(
+            "Đã ghi nhận thông tin chuyển khoản! Ban Quản Lý sẽ đối soát sao kê và xác nhận thanh toán cho bạn."
+          );
+          setShowPayModal(false);
+          if (apartmentId) fetchApartmentData(apartmentId);
+        }}
+      />
 
       {/* ================= MODAL TẠO YÊU CẦU HỖ TRỢ ================= */}
       {showRequestModal && (
@@ -1771,36 +1679,25 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
       )}
 
       {/* ================= MODAL XEM CHI TIẾT THÔNG BÁO ================= */}
-      {showDetailModal && (
-        <div className="modal-overlay" onClick={() => setShowDetailModal(null)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 500 }}>
-            <div className="modal-header">
-              <div className="flex items-center gap-2">
-                <Bell size={18} className="text-stone-800" />
-                <h3 className="font-semibold text-base text-stone-900">Chi Tiết Thông Báo</h3>
-              </div>
-              <button type="button" className="table-action-btn" onClick={() => setShowDetailModal(null)}>
-                <X size={16} />
-              </button>
-            </div>
-            <div className="modal-body">
-              <div className="flex items-center justify-between mb-2">
-                <span className="status-pill info">{showDetailModal.notificationType || "Thông báo"}</span>
-                <span className="text-xs text-stone-400">
-                  {showDetailModal.createdAt ? new Date(showDetailModal.createdAt).toLocaleDateString("vi-VN") : ""}
-                </span>
-              </div>
-              <h4 className="font-bold text-base text-stone-900 mb-3">{showDetailModal.title}</h4>
-              <p className="text-xs text-stone-700 leading-relaxed whitespace-pre-line">{showDetailModal.content}</p>
-            </div>
-            <div className="modal-footer">
-              <button type="button" className="btn-secondary" onClick={() => setShowDetailModal(null)}>
-                Đóng
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <NoticeDetailModal
+        notice={showDetailModal}
+        onClose={() => setShowDetailModal(null)}
+        onNavigateTab={(tab) => setActiveMenu(tab)}
+      />
+
+      {/* ================= MODAL XÁC NHẬN HỦY YÊU CẦU KỸ THUẬT ================= */}
+      <ConfirmModal
+        show={Boolean(cancelRequestId)}
+        onClose={() => setCancelRequestId(null)}
+        onConfirm={handleConfirmCancelRequest}
+        loading={cancellingRequest}
+        type="danger"
+        title="Xác Nhận Hủy Yêu Cầu"
+        message={`Bạn có chắc chắn muốn hủy yêu cầu sửa chữa #${cancelRequestId} này không?`}
+        warningText="Yêu cầu đã hủy sẽ không được đội kỹ thuật tiếp nhận xử lý."
+        confirmText="Đồng ý hủy"
+        cancelText="Giữ lại"
+      />
     </div>
   );
 }

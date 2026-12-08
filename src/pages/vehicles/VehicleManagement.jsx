@@ -11,7 +11,6 @@ import {
   ShieldCheck,
   Edit2,
   Trash2,
-  Eye,
   CreditCard,
   MapPin,
   Check,
@@ -44,8 +43,6 @@ export default function VehicleManagement() {
   const [filterApartment, setFilterApartment] = useState("all");
   const [currentPage, setCurrentPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
-  const [totalElements, setTotalElements] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
 
   // Modals state
   const [showFormModal, setShowFormModal] = useState(false);
@@ -55,56 +52,34 @@ export default function VehicleManagement() {
   const [statusTarget, setStatusTarget] = useState(null);
   const [statusActionType, setStatusActionType] = useState("APPROVE"); // "APPROVE" | "REJECT" | "LOCK" | "UNLOCK"
 
-  // 1. Tải danh sách xe từ API Backend (hỗ trợ phân trang, tìm kiếm, lọc)
+  // 1. Tải danh sách xe từ API Backend (tải dữ liệu tập trung, tìm kiếm mượt mà không load lại màn hình)
   const fetchVehicles = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const params = {
-        page: currentPage,
-        size: pageSize,
-      };
-      if (searchTerm.trim()) params.keyword = searchTerm.trim();
-      if (filterType !== "all") params.vehicleType = filterType;
-      if (filterStatus !== "all") params.status = filterStatus;
-      if (filterApartment !== "all") params.apartmentId = filterApartment;
-
-      const res = await vehicleApi.getAll(params);
-      const pageData = res?.data?.data || res?.data;
-
-      if (Array.isArray(pageData)) {
-        setVehicles(pageData);
-        setTotalElements(pageData.length);
-        setTotalPages(Math.ceil(pageData.length / pageSize) || 1);
-      } else if (pageData?.content && Array.isArray(pageData.content)) {
-        setVehicles(pageData.content);
-        setTotalElements(pageData.totalElements ?? pageData.content.length);
-        setTotalPages(
-          pageData.totalPages ??
-            (Math.ceil((pageData.totalElements ?? pageData.content.length) / pageSize) || 1)
-        );
-      } else {
-        setVehicles([]);
-        setTotalElements(0);
-        setTotalPages(1);
-      }
+      const res = await vehicleApi.getAll({ size: 500 });
+      const raw = res?.data?.data || res?.data;
+      const list = Array.isArray(raw)
+        ? raw
+        : Array.isArray(raw?.content)
+        ? raw.content
+        : [];
+      setVehicles(list);
     } catch (err) {
       console.error("Lỗi tải danh sách phương tiện từ API:", err);
       const errorMsg =
         err.response?.data?.message || "Không thể tải danh sách phương tiện từ máy chủ.";
       setError(errorMsg);
       setVehicles([]);
-      setTotalElements(0);
-      setTotalPages(1);
     } finally {
       setLoading(false);
     }
-  }, [searchTerm, filterType, filterStatus, filterApartment, currentPage, pageSize]);
+  }, []);
 
   // 2. Tải danh sách căn hộ để phục vụ bộ lọc và form
   const fetchApartments = useCallback(async () => {
     try {
-      const res = await apartmentApi.getAll();
+      const res = await apartmentApi.getAll({ size: 500 });
       const raw = res?.data;
       const list = Array.isArray(raw)
         ? raw
@@ -119,7 +94,7 @@ export default function VehicleManagement() {
   // 3. Tải danh sách cư dân để phục vụ auto-fill trong modal thêm mới
   const fetchResidents = useCallback(async () => {
     try {
-      const res = await residentApi.getAll({ page: 0, size: 200, status: "ACTIVE" });
+      const res = await residentApi.getAll({ page: 0, size: 500, status: "ACTIVE" });
       const raw = res?.data;
       const list = Array.isArray(raw)
         ? raw
@@ -140,17 +115,60 @@ export default function VehicleManagement() {
     fetchResidents();
   }, [fetchApartments, fetchResidents]);
 
+  // Lọc dữ liệu phương tiện (client-side mượt mà giống bên hóa đơn, gõ chữ không giật lag/load lại màn hình)
+  const filteredVehicles = useMemo(() => {
+    const list = Array.isArray(vehicles) ? vehicles : [];
+    return list.filter((v) => {
+      const term = searchTerm.toLowerCase().trim();
+      const plate = String(v.licensePlate || "").toLowerCase();
+      const owner = String(v.residentName || "").toLowerCase();
+      const apt = String(v.apartmentCode || "").toLowerCase();
+      const brand = String(v.brand || "").toLowerCase();
+      const card = String(v.cardNumber || "").toLowerCase();
+      const slot = String(v.parkingSlot || "").toLowerCase();
+
+      const matchSearch =
+        !term ||
+        plate.includes(term) ||
+        owner.includes(term) ||
+        apt.includes(term) ||
+        brand.includes(term) ||
+        card.includes(term) ||
+        slot.includes(term);
+
+      const matchType =
+        filterType === "all" || v.vehicleType === filterType;
+
+      const matchStatus =
+        filterStatus === "all" || v.status === filterStatus;
+
+      const matchApartment =
+        filterApartment === "all" || String(v.apartmentId) === String(filterApartment);
+
+      return matchSearch && matchType && matchStatus && matchApartment;
+    });
+  }, [vehicles, searchTerm, filterType, filterStatus, filterApartment]);
+
+  // Phân trang
+  const totalElements = filteredVehicles.length;
+  const totalPages = Math.max(1, Math.ceil(totalElements / pageSize));
+  const safePage = currentPage >= totalPages ? 0 : Math.max(0, currentPage);
+  const displayVehicles = filteredVehicles.slice(
+    safePage * pageSize,
+    (safePage + 1) * pageSize
+  );
+
   // Thống kê KPI tổng quan
   const stats = useMemo(() => {
     const list = Array.isArray(vehicles) ? vehicles : [];
-    const total = totalElements || list.length;
+    const total = list.length;
     const cars = list.filter((v) => v.vehicleType === "CAR").length;
     const bikes = list.filter((v) => v.vehicleType === "MOTORBIKE" || v.vehicleType === "ELECTRIC_BIKE").length;
     const pending = list.filter((v) => v.status === "PENDING").length;
     const active = list.filter((v) => v.status === "ACTIVE").length;
 
     return { total, cars, bikes, pending, active };
-  }, [vehicles, totalElements]);
+  }, [vehicles]);
 
   // Thêm mới xe
   const handleOpenAdd = () => {
@@ -273,25 +291,25 @@ export default function VehicleManagement() {
       case "CAR":
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-            <Car size={13} /> Ô tô
+            Ô tô
           </span>
         );
       case "MOTORBIKE":
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-            🏍️ Xe máy
+            Xe máy
           </span>
         );
       case "ELECTRIC_BIKE":
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
-            ⚡ Xe điện
+            Xe điện
           </span>
         );
       case "BICYCLE":
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-stone-100 text-stone-700 border border-stone-200">
-            🚲 Xe đạp
+            Xe đạp
           </span>
         );
       default:
@@ -571,7 +589,7 @@ export default function VehicleManagement() {
             <div className="spinner-ring" />
             <span className="loading-text">Đang tải danh sách phương tiện & thẻ xe...</span>
           </div>
-        ) : vehicles.length === 0 ? (
+        ) : filteredVehicles.length === 0 ? (
           <div className="empty-state-box">
             <div className="empty-icon-shield">
               <Car size={26} />
@@ -597,14 +615,14 @@ export default function VehicleManagement() {
                   <th>Loại Phương Tiện</th>
                   <th>Căn Hộ & Chủ Sở Hữu</th>
                   <th>Hãng Xe & Màu Sắc</th>
-                  <th>Vị Trí Đỗ & Thẻ RFID</th>
+                  <th>Thẻ RFID</th>
                   <th>Phí Giữ Xe / Tháng</th>
                   <th>Trạng Thái</th>
                   <th style={{ textAlign: "right" }}>Thao Tác</th>
                 </tr>
               </thead>
               <tbody>
-                {vehicles.map((v) => {
+                {displayVehicles.map((v) => {
                   const monthlyFee = calculateVehicleMonthlyFee(v.vehicleType);
                   return (
                     <tr
@@ -652,12 +670,7 @@ export default function VehicleManagement() {
 
                       {/* Vị trí đỗ & Thẻ RFID */}
                       <td>
-                        <div className="flex items-center gap-1.5 text-xs text-stone-800 font-medium">
-                          <MapPin size={12} className="text-stone-400 shrink-0" />
-                          <span>{v.parkingSlot || "Chờ phân bổ ô đỗ"}</span>
-                        </div>
                         <div className="flex items-center gap-1.5 text-[11px] font-mono text-stone-500 mt-0.5">
-                          <CreditCard size={12} className="text-stone-400 shrink-0" />
                           <span>{v.cardNumber || "Chưa gán mã thẻ"}</span>
                         </div>
                       </td>
@@ -722,16 +735,6 @@ export default function VehicleManagement() {
                             </button>
                           )}
 
-                          {/* Xem chi tiết */}
-                          <button
-                            type="button"
-                            className="table-action-btn text-stone-600 hover:text-stone-900"
-                            title="Xem chi tiết hồ sơ xe"
-                            onClick={() => setSelectedVehicleForDetail(v)}
-                          >
-                            <Eye size={14} />
-                          </button>
-
                           {/* Sửa thông tin */}
                           <button
                             type="button"
@@ -763,7 +766,7 @@ export default function VehicleManagement() {
 
         {/* Phân trang */}
         <ApartmentPagination
-          currentPage={currentPage}
+          currentPage={safePage}
           totalPages={totalPages}
           pageSize={pageSize}
           loading={loading}
