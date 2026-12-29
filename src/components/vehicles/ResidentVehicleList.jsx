@@ -18,9 +18,10 @@ import VehicleDetailModal from "./VehicleDetailModal";
 import { toast } from "react-toastify";
 
 export default function ResidentVehicleList({
-  apartmentCode = "A-1204",
-  residentName = "Nguyễn Văn An",
-  buildingName = "Tháp A - The Lotus",
+  apartmentId = null,
+  apartmentCode = "",
+  residentName = "",
+  buildingName = "",
   canManage = true,
 }) {
   const [vehicles, setVehicles] = useState([]);
@@ -76,7 +77,10 @@ export default function ResidentVehicleList({
   const handleRegisterSubmit = async (formData) => {
     setSubmitting(true);
     try {
-      await vehicleApi.register(formData);
+      await vehicleApi.register({
+        ...formData,
+        apartmentId: apartmentId ? Number(apartmentId) : formData.apartmentId,
+      });
       toast.success(
         formData.status === "ACTIVE"
           ? `Đăng ký và kích hoạt thành công phương tiện "${formData.licensePlate}"!`

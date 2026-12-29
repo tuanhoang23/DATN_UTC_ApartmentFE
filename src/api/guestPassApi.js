@@ -3,7 +3,7 @@ import axiosClient from "./axiosClient";
 export const guestPassApi = {
   // 1. Cư dân đăng ký khách đến thăm
   create: (data) => {
-    return axiosClient.post("/v1/visitor-registrations/create", data);
+    return axiosClient.post("/v1/visitor-registrations", data);
   },
 
   // 2. Cư dân lấy danh sách khách đã đăng ký của căn hộ mình
@@ -13,7 +13,7 @@ export const guestPassApi = {
 
   // 3. Admin / Bảo vệ lấy toàn bộ danh sách khách
   getAll: () => {
-    return axiosClient.get("/v1/visitor-registrations/get-all");
+    return axiosClient.get("/v1/visitor-registrations");
   },
 
   // 4. Admin / Bảo vệ lấy danh sách khách trong ngày hôm nay
@@ -23,7 +23,7 @@ export const guestPassApi = {
 
   // 5. Lấy chi tiết đăng ký theo ID
   getById: (id) => {
-    return axiosClient.get(`/v1/visitor-registrations/get/${id}`);
+    return axiosClient.get(`/v1/visitor-registrations/${id}`);
   },
 
   // 6. Tra cứu thông tin vé qua mã vào cửa (Access Code)
@@ -33,7 +33,7 @@ export const guestPassApi = {
 
   // 7. Lấy ảnh mã QR (Base64)
   getQrCode: (id) => {
-    return axiosClient.get(`/v1/visitor-registrations/qr/${id}`);
+    return axiosClient.get(`/v1/visitor-registrations/${id}/qr`);
   },
 
   // 8. Bảo vệ xác nhận check-in (Quét QR hoặc nhập mã)
@@ -48,12 +48,12 @@ export const guestPassApi = {
 
   // 10. Cư dân hủy đăng ký vé
   cancel: (id) => {
-    return axiosClient.put(`/v1/visitor-registrations/cancel/${id}`);
+    return axiosClient.put(`/v1/visitor-registrations/${id}/cancel`);
   },
 
   // 11. Xóa bản ghi (Admin)
   delete: (id) => {
-    return axiosClient.delete(`/v1/visitor-registrations/delete/${id}`);
+    return axiosClient.delete(`/v1/visitor-registrations/${id}`);
   },
 
   // 12. Lấy danh sách khách quen từng đến căn hộ

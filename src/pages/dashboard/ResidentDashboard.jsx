@@ -25,7 +25,7 @@ import {
   Check,
   Maximize2,
   ChevronRight,
-  ChevronDown
+  ChevronDown,
 } from "lucide-react";
 import "../../assets/css/AdminDashboard.css";
 import { doLogout, getAuthUser } from "../../utils/auth";
@@ -35,12 +35,14 @@ import ResidentVehicleList from "../../components/vehicles/ResidentVehicleList";
 import ResidentFacilityBooking from "../../components/facilities/ResidentFacilityBooking";
 import ResidentVisitorList from "../../components/visitors/ResidentVisitorList";
 import AccountProfileView from "../../components/common/AccountProfileView";
+import NotificationBellPopover from "../../components/common/NotificationBellPopover";
 import ResidentNoticesView from "../../components/common/ResidentNoticesView";
 import NoticeDetailModal from "../../components/common/NoticeDetailModal";
 import NoticeTable from "../../components/common/NoticeTable";
 import ConfirmModal from "../../components/common/ConfirmModal";
 import ResidentApartmentsView from "../../components/apartments/ResidentApartmentsView";
 import ResidentPaymentQrModal from "../../components/finance/ResidentPaymentQrModal";
+import InvoiceDetailModal from "../../components/finance/InvoiceDetailModal";
 import vehicleApi from "../../api/vehicleApi";
 import maintenanceApi from "../../api/maintenanceApi";
 import notificationApi from "../../api/notificationApi";
@@ -61,6 +63,7 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
   const aptDropdownRef = useRef(null);
   const [showPayModal, setShowPayModal] = useState(false);
   const [selectedBillForPay, setSelectedBillForPay] = useState(null);
+  const [detailInvoice, setDetailInvoice] = useState(null);
   const [qrPaymentData, setQrPaymentData] = useState(null);
   const [loadingQr, setLoadingQr] = useState(false);
   const [showRequestModal, setShowRequestModal] = useState(false);
@@ -403,6 +406,38 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
     navigate("/login", { replace: true });
   };
 
+  // Mở modal xem chi tiết hóa đơn (cư dân chỉ xem + chuyển sang quét VietQR)
+  const handleOpenInvoiceDetail = (bill) => {
+    if (!bill) return;
+    const monthDisplay = bill.billingMonth
+      ? new Date(bill.billingMonth).toLocaleDateString("vi-VN", {
+          month: "2-digit",
+          year: "numeric",
+        })
+      : "";
+    setDetailInvoice({
+      ...bill,
+      apartmentId: bill.apartmentId || apartmentId,
+      apartmentCode: bill.apartmentCode || displayApartmentCode,
+      buildingName: bill.buildingName || displayBuildingName,
+      residentName: bill.residentName || displayName,
+      month: monthDisplay,
+      dueDate: bill.dueDate
+        ? new Date(bill.dueDate).toLocaleDateString("vi-VN")
+        : "--",
+    });
+  };
+
+  const renderInvoiceStatusBadge = (status) => {
+    if (status === "PAID") {
+      return <span className="status-pill success">Đã thanh toán</span>;
+    }
+    if (status === "OVERDUE") {
+      return <span className="status-pill danger">Quá hạn</span>;
+    }
+    return <span className="status-pill warning">Chờ thanh toán</span>;
+  };
+
   // Mở modal thanh toán hóa đơn
   const handleOpenPay = async (bill) => {
     setSelectedBillForPay(bill);
@@ -661,7 +696,16 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
                     key={item.label}
                     type="button"
                     className={`nav-action-btn ${isActive ? "active" : ""}`}
-                    onClick={() => setActiveMenu(item.label)}
+                    onClick={() => {
+                      if (
+                        localStorage.getItem("mustChangePassword") === "true" &&
+                        item.label !== "Hồ sơ & Mật khẩu"
+                      ) {
+                        toast.warning("Vui lòng đổi mật khẩu lần đầu trước khi sử dụng hệ thống!");
+                        return;
+                      }
+                      setActiveMenu(item.label);
+                    }}
                     title={collapsed ? item.label : undefined}
                   >
                     <span className="nav-btn-icon">
@@ -825,75 +869,23 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
 
           <div className="header-right-cluster">
             {/* Nút Chuông Thông Báo */}
-            <div style={{ position: "relative" }}>
-              <button
-                type="button"
-                className="header-icon-action"
-                onClick={() => setShowNotifications(!showNotifications)}
-                title="Thông báo mới"
-              >
-                <Bell size={17} />
-                {unreadCount > 0 && <span className="notif-badge-dot" />}
-              </button>
-
-              {showNotifications && (
-                <div className="notification-popover">
-                  <div className="notif-header">
-                    <span>Thông báo tòa nhà ({notices.length})</span>
-                    <div className="flex items-center gap-2">
-                      {unreadCount > 0 && (
-                        <button
-                          type="button"
-                          className="text-[11px] text-blue-600 hover:underline"
-                          onClick={handleMarkReadAll}
-                        >
-                          Đọc tất cả
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="text-xs text-stone-600 hover:underline"
-                        onClick={() => setShowNotifications(false)}
-                      >
-                        Đóng
-                      </button>
-                    </div>
-                  </div>
-                  {notices.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-stone-400">
-                      Không có thông báo nào từ Ban Quản Lý
-                    </div>
-                  ) : (
-                    notices.slice(0, 5).map((n) => (
-                      <div
-                        className={`notif-item ${!n.isRead ? "bg-blue-50/40" : ""}`}
-                        key={n.id}
-                        onClick={() => {
-                          handleOpenNotice(n);
-                          setShowNotifications(false);
-                        }}
-                      >
-                        <div className="notif-icon-wrap">
-                          <Bell size={15} />
-                        </div>
-                        <div className="notif-item-body">
-                          <div className="notif-item-title flex items-center justify-between">
-                            <span className="font-semibold">{n.title}</span>
-                            {!n.isRead && (
-                              <span className="w-2 h-2 rounded-full bg-blue-600"></span>
-                            )}
-                          </div>
-                          <div className="text-stone-500 text-xs mt-0.5 line-clamp-2">{n.content}</div>
-                          <div className="notif-item-time">
-                            {n.createdAt ? new Date(n.createdAt).toLocaleDateString("vi-VN") : "Gần đây"}
-                          </div>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-            </div>
+            <NotificationBellPopover
+              notifications={notices}
+              unreadCount={unreadCount}
+              isOpen={showNotifications}
+              onToggle={() => {
+                setShowNotifications(!showNotifications);
+                if (!showNotifications) fetchNotices();
+              }}
+              onClose={() => setShowNotifications(false)}
+              onOpenNotification={(n) => {
+                handleOpenNotice(n);
+                setShowNotifications(false);
+              }}
+              onMarkReadAll={handleMarkReadAll}
+              buttonTitle="Thông báo từ Ban Quản Lý"
+              ariaLabel="Mở danh sách thông báo cư dân"
+            />
 
             {/* Nút Đăng xuất */}
             <button
@@ -1127,7 +1119,11 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
                             }
 
                             return (
-                              <tr key={b.id}>
+                              <tr
+                                key={b.id}
+                                onClick={() => handleOpenInvoiceDetail(b)}
+                                style={{ cursor: "pointer" }}
+                              >
                                 <td className="whitespace-nowrap">
                                   <div className="font-semibold font-mono text-stone-900 text-xs tabular-nums">
                                     {b.invoiceCode || `HD-${b.id}`}
@@ -1155,13 +1151,7 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
                                   </div>
                                 </td>
                                 <td className="whitespace-nowrap">
-                                  {b.status === "PAID" ? (
-                                    <span className="status-pill success">Đã thanh toán</span>
-                                  ) : b.status === "OVERDUE" ? (
-                                    <span className="status-pill danger">Quá hạn</span>
-                                  ) : (
-                                    <span className="status-pill warning">Chờ thanh toán</span>
-                                  )}
+                                  {renderInvoiceStatusBadge(b.status)}
                                 </td>
                                 <td className="whitespace-nowrap" style={{ textAlign: "right" }}>
                                   {b.status !== "PAID" ? (
@@ -1169,13 +1159,33 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
                                       type="button"
                                       className="btn-brand-primary text-xs"
                                       style={{ padding: "5px 11px", fontSize: 12 }}
-                                      onClick={() => handleOpenPay(b)}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleOpenPay(b);
+                                      }}
                                     >
                                       <CreditCard size={13} /> Thanh Toán
                                     </button>
                                   ) : (
-                                    <span className="text-xs text-emerald-600 font-medium inline-flex items-center justify-end gap-1">
-                                      <CheckCircle2 size={13} /> Hoàn tất
+                                    <span
+                                      style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                        gap: "5px",
+                                        padding: "5px 11px",
+                                        borderRadius: "8px",
+                                        backgroundColor: "#ecfdf5",
+                                        border: "1px solid #a7f3d0",
+                                        color: "#047857",
+                                        fontSize: "12px",
+                                        fontWeight: 600,
+                                        lineHeight: 1.2,
+                                        whiteSpace: "nowrap",
+                                      }}
+                                    >
+                                      <CheckCircle2 size={13} style={{ flexShrink: 0 }} />
+                                      <span>Hoàn tất</span>
                                     </span>
                                   )}
                                 </td>
@@ -1277,7 +1287,11 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
                       </tr>
                     ) : (
                       bills.map((b) => (
-                        <tr key={b.id}>
+                        <tr
+                          key={b.id}
+                          onClick={() => handleOpenInvoiceDetail(b)}
+                          style={{ cursor: "pointer" }}
+                        >
                           <td>
                             <div className="font-semibold font-mono text-stone-900 text-xs">
                               {b.invoiceCode || `HD-${b.id}`}
@@ -1308,26 +1322,40 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
                             </span>
                           </td>
                           <td>
-                            {b.status === "PAID" ? (
-                              <span className="status-pill success">Đã thanh toán</span>
-                            ) : b.status === "OVERDUE" ? (
-                              <span className="status-pill danger">Quá hạn</span>
-                            ) : (
-                              <span className="status-pill warning">Chờ thanh toán</span>
-                            )}
+                            {renderInvoiceStatusBadge(b.status)}
                           </td>
                           <td style={{ textAlign: "right" }}>
                             {b.status !== "PAID" ? (
                               <button
                                 type="button"
                                 className="btn-brand-primary text-xs py-1.5 px-3"
-                                onClick={() => handleOpenPay(b)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenPay(b);
+                                }}
                               >
                                 <CreditCard size={13} /> Thanh Toán
                               </button>
                             ) : (
-                              <span className="text-xs text-emerald-600 font-medium flex items-center justify-end gap-1">
-                                <CheckCircle2 size={13} /> Hoàn tất
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  gap: "5px",
+                                  padding: "5px 11px",
+                                  borderRadius: "8px",
+                                  backgroundColor: "#ecfdf5",
+                                  border: "1px solid #a7f3d0",
+                                  color: "#047857",
+                                  fontSize: "12px",
+                                  fontWeight: 600,
+                                  lineHeight: 1.2,
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                <CheckCircle2 size={13} style={{ flexShrink: 0 }} />
+                                <span>Hoàn tất</span>
                               </span>
                             )}
                           </td>
@@ -1536,6 +1564,7 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
           {/* ================= TAB THẺ XE & RA VÀO ================= */}
           {activeMenu === "Thẻ xe & Ra vào" && (
             <ResidentVehicleList
+              apartmentId={selectedApartment?.apartmentId || apartmentId}
               apartmentCode={displayApartmentCode}
               residentName={displayName}
               buildingName={displayBuildingName}
@@ -1556,6 +1585,7 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
           {/* ================= TAB ĐẶT CHỖ TIỆN ÍCH ================= */}
           {activeMenu === "Đặt chỗ tiện ích" && (
             <ResidentFacilityBooking
+              apartmentId={selectedApartment?.apartmentId || apartmentId}
               apartmentCode={displayApartmentCode}
               residentName={displayName}
             />
@@ -1677,6 +1707,21 @@ function ResidentDashboard({ initialView = "Tổng quan" }) {
           </div>
         </div>
       )}
+
+      {/* ================= MODAL XEM CHI TIẾT HÓA ĐƠN (CƯ DÂN) ================= */}
+      <InvoiceDetailModal
+        readOnly
+        invoice={detailInvoice}
+        onClose={() => setDetailInvoice(null)}
+        getStatusBadge={renderInvoiceStatusBadge}
+        onShowPaymentQR={() => {
+          const target = detailInvoice;
+          setDetailInvoice(null);
+          if (target) {
+            handleOpenPay(target);
+          }
+        }}
+      />
 
       {/* ================= MODAL XEM CHI TIẾT THÔNG BÁO ================= */}
       <NoticeDetailModal

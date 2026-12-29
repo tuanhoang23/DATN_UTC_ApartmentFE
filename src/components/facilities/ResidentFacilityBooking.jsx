@@ -22,7 +22,11 @@ import facilityApi from "../../api/facilityApi";
 import ConfirmModal from "../common/ConfirmModal";
 import { toast } from "react-toastify";
 
-export default function ResidentFacilityBooking({ apartmentCode = "", residentName = "" }) {
+export default function ResidentFacilityBooking({ 
+  apartmentId = null,
+  apartmentCode = "",
+  residentName = "" 
+}) {
   const [facilities, setFacilities] = useState([]);
   const [myBookings, setMyBookings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -338,6 +342,7 @@ export default function ResidentFacilityBooking({ apartmentCode = "", residentNa
     setSubmitting(true);
     try {
       await facilityApi.createBooking({
+        apartmentId: apartmentId ? Number(apartmentId) : null,
         facilityId: Number(bookingForm.facilityId),
         bookingDate: bookingForm.bookingDate,
         startTime:

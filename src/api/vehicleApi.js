@@ -19,59 +19,59 @@ export const calculateVehicleMonthlyFee = (vehicleType) => {
 export const vehicleApi = {
   // 1. Lấy danh sách toàn bộ xe (Admin - hỗ trợ phân trang, lọc, tìm kiếm)
   getAll: (params = {}) => {
-    return axiosClient.get("/v1/vehicle/getAll", { params });
+    return axiosClient.get("/v1/vehicles", { params });
   },
 
   // 2. Lấy chi tiết phương tiện theo ID
   getById: (id) => {
-    return axiosClient.get(`/v1/vehicle/${id}`);
+    return axiosClient.get(`/v1/vehicles/${id}`);
   },
 
   // 3. Cư dân xem danh sách xe của chính mình
   getMyVehicles: () => {
-    return axiosClient.get("/v1/vehicle/my-vehicles");
+    return axiosClient.get("/v1/vehicles/my-vehicles");
   },
 
   // 4. Lấy danh sách xe theo căn hộ
   getByApartmentId: (apartmentId) => {
-    return axiosClient.get(`/v1/vehicle/apartment/${apartmentId}`);
+    return axiosClient.get(`/v1/vehicles/apartment/${apartmentId}`);
   },
 
   // 5. Cư dân gửi đơn đăng ký xe mới
   register: (data) => {
-    return axiosClient.post("/v1/vehicle/register", data);
+    return axiosClient.post("/v1/vehicles/register", data);
   },
 
   // 6. Ban quản lý tạo mới phương tiện cho cư dân
   createByAdmin: (data) => {
-    return axiosClient.post("/v1/vehicle/admin-create", data);
+    return axiosClient.post("/v1/vehicles", data);
   },
 
   // Alias create() để đồng bộ với chuẩn residentApi & apartmentApi
   create: (data) => {
-    return axiosClient.post("/v1/vehicle/admin-create", data);
+    return axiosClient.post("/v1/vehicles", data);
   },
 
   // 7. Cập nhật thông tin phương tiện
   update: (id, data) => {
-    return axiosClient.put(`/v1/vehicle/update/${id}`, data);
+    return axiosClient.put(`/v1/vehicles/${id}`, data);
   },
 
   // 8. Đổi trạng thái phương tiện (ACTIVE, INACTIVE, REJECTED)
   changeStatus: (id, status) => {
-    return axiosClient.put(`/v1/vehicle/status/${id}`, null, {
+    return axiosClient.put(`/v1/vehicles/${id}/status`, null, {
       params: { status },
     });
   },
 
   // 9. Xóa / Hủy đăng ký phương tiện
   delete: (id) => {
-    return axiosClient.delete(`/v1/vehicle/${id}`);
+    return axiosClient.delete(`/v1/vehicles/${id}`);
   },
 
   // 10. Tính tổng phí gửi xe hàng tháng theo căn hộ
   calculateFee: (apartmentId) => {
-    return axiosClient.get(`/v1/vehicle/parking-fee/${apartmentId}`);
+    return axiosClient.get(`/v1/vehicles/parking-fee/${apartmentId}`);
   },
 };
 

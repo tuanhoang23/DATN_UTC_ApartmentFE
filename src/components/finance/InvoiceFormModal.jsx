@@ -797,10 +797,27 @@ export default function InvoiceFormModal({
               <div className="form-field-group">
                 <label>Hạn Thanh Toán</label>
                 <input
-                  type="text"
-                  placeholder="VD: 30/11/2026 hoặc 2026-11-30"
+                  type="date"
                   className="form-control-input"
-                  value={formData.dueDate || ""}
+                  style={{ cursor: "pointer" }}
+                  value={(() => {
+                    const raw = String(formData.dueDate || "").trim();
+                    if (!raw) return "";
+                    if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.substring(0, 10);
+                    if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(raw)) {
+                      const [d, m, y] = raw.split("/");
+                      return `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+                    }
+                    return "";
+                  })()}
+                  onKeyDown={(e) => e.preventDefault()}
+                  onClick={(e) => {
+                    try {
+                      e.currentTarget.showPicker?.();
+                    } catch {
+                      // Fallback for browsers without showPicker
+                    }
+                  }}
                   onChange={(e) =>
                     setFormData((prev) => ({ ...prev, dueDate: e.target.value }))
                   }

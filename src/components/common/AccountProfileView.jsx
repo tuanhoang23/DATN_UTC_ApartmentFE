@@ -36,7 +36,9 @@ export default function AccountProfileView({ residentProfileData = null }) {
   const authUser = getAuthUser();
   const userRole = normalizeRole(authUser?.role);
 
-  const [activeTab, setActiveTab] = useState("account"); // "account" | "residence" | "security"
+  const [activeTab, setActiveTab] = useState(
+    localStorage.getItem("mustChangePassword") === "true" ? "security" : "account"
+  );
   const [userProfile, setUserProfile] = useState(null);
   const [residentProfile, setResidentProfile] = useState(residentProfileData);
   const [loading, setLoading] = useState(true);
@@ -197,6 +199,7 @@ export default function AccountProfileView({ residentProfileData = null }) {
         oldPassword: pwdForm.oldPassword,
         newPassword: pwdForm.newPassword,
       });
+      localStorage.removeItem("mustChangePassword");
       toast.success(
         "Đổi mật khẩu thành công! Vui lòng sử dụng mật khẩu mới cho lần đăng nhập sau."
       );

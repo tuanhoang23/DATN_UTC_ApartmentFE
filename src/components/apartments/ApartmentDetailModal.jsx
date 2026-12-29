@@ -55,7 +55,7 @@ export default function ApartmentDetailModal({
       setMembers(data);
 
       // Nếu căn hộ không còn thành viên nào cư trú:
-      // - Nếu căn hộ có chủ sở hữu: Trạng thái là OWNER_NOT_OCCUPIED (Đã mua chưa ở)
+      // - Nếu căn hộ có chủ sở hữu: Trạng thái là OWNER_NOT_OCCUPIED (Đã mua)
       // - Nếu căn hộ không có chủ sở hữu: Trạng thái là AVAILABLE (Còn trống)
       const hasOwner = Boolean(apartment.ownerName || apartment.ownerId);
       const expectedStatus = hasOwner ? "OWNER_NOT_OCCUPIED" : "AVAILABLE";
@@ -131,7 +131,7 @@ export default function ApartmentDetailModal({
   // - Đang sinh sống: Màu xanh lá cây (Success)
   // - Cho thuê: Màu xanh dương (Info / Blue)
   // - Sửa chữa / Bảo trì: Màu warning (Vàng / Cam)
-  // - Đã mua chưa ở: Màu tím thanh lịch
+  // - Đã mua: Màu tím thanh lịch
   const getStatusConfig = (status) => {
     switch (status) {
       case "AVAILABLE":
@@ -172,8 +172,8 @@ export default function ApartmentDetailModal({
         };
       case "OWNER_NOT_OCCUPIED":
         return {
-          label: "Đã mua chưa ở",
-          detailLabel: "Đã mua chưa vào ở",
+          label: "Đã mua",
+          detailLabel: "Đã mua",
           color: "#7c3aed",
           bgColor: "#f5f3ff",
           borderColor: "#ddd6fe",

@@ -190,7 +190,7 @@ export default function SecurityDirectory() {
       case "OWNER_OCCUPIED":
         return <span className="status-pill success">Chủ đang ở</span>;
       case "OWNER_NOT_OCCUPIED":
-        return <span className="status-pill warning">Đã mua chưa ở</span>;
+        return <span className="status-pill warning">Đã mua</span>;
       case "OCCUPIED":
         return <span className="status-pill success">Đang có người ở</span>;
       case "RENTED":

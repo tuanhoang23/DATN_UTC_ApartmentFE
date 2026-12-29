@@ -21,6 +21,7 @@ import notificationApi from "../../api/notificationApi";
 import userApi from "../../api/userApi";
 import AccountProfileView from "../../components/common/AccountProfileView";
 import NoticeDetailModal from "../../components/common/NoticeDetailModal";
+import NotificationBellPopover from "../../components/common/NotificationBellPopover";
 import SecurityOverview from "../security/SecurityOverview";
 import VisitorManagement from "../visitors/VisitorManagement";
 import SecurityVehicleLookup from "../security/SecurityVehicleLookup";
@@ -71,7 +72,13 @@ export default function SecurityDashboard({ initialView = "Tổng quan ca trực
       if (notifsRes.status === "fulfilled") {
         const raw = notifsRes.value?.data;
         const list = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
-        setNotifications(list);
+        const sorted = [...list].sort((a, b) => {
+          const dateB = new Date(b.createdAt || 0).getTime();
+          const dateA = new Date(a.createdAt || 0).getTime();
+          if (dateB !== dateA) return dateB - dateA;
+          return (b.id || 0) - (a.id || 0);
+        });
+        setNotifications(sorted);
       }
 
       if (unreadRes.status === "fulfilled") {
@@ -141,6 +148,13 @@ export default function SecurityDashboard({ initialView = "Tổng quan ca trực
   };
 
   const handleSelectMenu = (label) => {
+    if (
+      localStorage.getItem("mustChangePassword") === "true" &&
+      label !== "Hồ sơ & Mật khẩu"
+    ) {
+      toast.warning("Vui lòng đổi mật khẩu lần đầu trước khi sử dụng hệ thống!");
+      return;
+    }
     setActiveMenu(label);
     setMobileOpen(false);
   };
@@ -280,116 +294,20 @@ export default function SecurityDashboard({ initialView = "Tổng quan ca trực
 
           <div className="header-right-cluster">
             {/* Chuông thông báo */}
-            <div style={{ position: "relative" }}>
-              <button
-                type="button"
-                className="header-icon-action"
-                onClick={() => {
-                  setShowNotifications(!showNotifications);
-                  if (!showNotifications) fetchNotifications();
-                }}
-                aria-label="Mở danh sách thông báo ca trực"
-              >
-                <Bell size={17} />
-                {unreadCount > 0 && (
-                  <span
-                    style={{
-                      position: "absolute",
-                      top: "-3px",
-                      right: "-3px",
-                      backgroundColor: "#dc2626",
-                      color: "#fff",
-                      borderRadius: "9999px",
-                      fontSize: "10px",
-                      fontWeight: "700",
-                      minWidth: "16px",
-                      height: "16px",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      padding: "0 4px",
-                      border: "2px solid #fff",
-                    }}
-                  >
-                    {unreadCount > 99 ? "99+" : unreadCount}
-                  </span>
-                )}
-              </button>
-
-              {showNotifications && (
-                <div className="notification-popover">
-                  <div className="notif-header">
-                    <span>
-                      Thông báo ({unreadCount > 0 ? `${unreadCount} mới` : notifications.length})
-                    </span>
-                    <div className="flex items-center gap-2.5">
-                      {unreadCount > 0 && (
-                        <button
-                          type="button"
-                          className="text-xs text-sky-700 hover:underline font-medium"
-                          onClick={handleMarkReadAll}
-                        >
-                          Đọc tất cả
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="text-xs text-stone-500 hover:text-stone-900"
-                        onClick={() => setShowNotifications(false)}
-                      >
-                        Đóng
-                      </button>
-                    </div>
-                  </div>
-
-                  <div style={{ maxHeight: 360, overflowY: "auto" }}>
-                    {notifications.length === 0 ? (
-                      <div className="py-8 text-center text-stone-400 text-xs">
-                        Hiện không có thông báo nào
-                      </div>
-                    ) : (
-                      notifications.slice(0, 30).map((n) => {
-                        const isUnread = !n.isRead;
-                        return (
-                          <div
-                            key={n.id}
-                            className="notif-item"
-                            style={{ backgroundColor: isUnread ? "#f0fdf4" : undefined }}
-                            onClick={() => handleOpenNotification(n)}
-                          >
-                            <div
-                              className="notif-icon-wrap"
-                              style={{
-                                backgroundColor: isUnread ? "#dcfce7" : undefined,
-                                color: isUnread ? "#15803d" : undefined,
-                              }}
-                            >
-                              <Bell size={13} />
-                            </div>
-                            <div className="notif-item-body">
-                              <div className="notif-item-title">{n.title}</div>
-                              <div className="text-[11.5px] text-stone-500 line-clamp-2 mt-0.5">
-                                {n.content}
-                              </div>
-                              <div className="notif-item-time tabular-nums">
-                                {n.createdAt
-                                  ? new Date(n.createdAt).toLocaleString("vi-VN", {
-                                      hour: "2-digit",
-                                      minute: "2-digit",
-                                      day: "2-digit",
-                                      month: "2-digit",
-                                    })
-                                  : ""}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+            <NotificationBellPopover
+              notifications={notifications}
+              unreadCount={unreadCount}
+              isOpen={showNotifications}
+              onToggle={() => {
+                setShowNotifications(!showNotifications);
+                if (!showNotifications) fetchNotifications();
+              }}
+              onClose={() => setShowNotifications(false)}
+              onOpenNotification={handleOpenNotification}
+              onMarkReadAll={handleMarkReadAll}
+              buttonTitle="Thông báo ca trực"
+              ariaLabel="Mở danh sách thông báo ca trực"
+            />
 
             <button
               type="button"

@@ -43,13 +43,23 @@ function Login() {
       console.log("Response:", response.data);
 
       if (response.data.authenticated) {
-        
-        localStorage.setItem("token", response.data.token);
+              localStorage.setItem("token", response.data.token);
         console.log("Đăng nhập thành công");
-
         const decodedToken = jwtDecode(response.data.token);
         const role = decodedToken.role;
-
+        // Kiểm tra bắt buộc đổi mật khẩu ở lần đăng nhập đầu tiên
+        if (response.data.mustChangePassword) {
+          localStorage.setItem("mustChangePassword", "true");
+          toast.info("Vui lòng đổi mật khẩu ở lần đăng nhập đầu tiên!");
+          if (role === "RESIDENT" || role === "ROLE_RESIDENT") {
+            return navigate("/resident/profile", { replace: true });
+          }
+          if (role === "SECURITY" || role === "ROLE_SECURITY") {
+            return navigate("/security/profile", { replace: true });
+          }
+          return navigate("/admin", { replace: true });
+        }
+        localStorage.removeItem("mustChangePassword");
         if (role === "ADMIN" || role === "ROLE_ADMIN") {
           navigate("/admin");
         } else if (role === "RESIDENT" || role === "ROLE_RESIDENT") {

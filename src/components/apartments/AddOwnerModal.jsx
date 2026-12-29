@@ -308,21 +308,37 @@ export default function AddOwnerModal({
                 />
               </div>
               <div className="form-field-group">
-                <label>Trạng Thái Sử Dụng</label>
-                <select
-                  className="form-control-input"
-                  value={addOwnerForm.status}
-                  onChange={(e) =>
-                    setAddOwnerForm({
-                      ...addOwnerForm,
-                      status: e.target.value,
-                    })
-                  }
-                >
-                  <option value="OWNER_OCCUPIED">Đang sinh sống</option>
-                  <option value="OWNER_NOT_OCCUPIED">Đã mua chưa ở</option>
-                  <option value="RENTED">Cho thuê</option>
-                </select>
+                <label>Trạng Thái Sau Khi Thêm Chủ</label>
+                {Number(selectedApartmentForOwner?.memberCount || 0) === 0 ? (
+                  <>
+                    <input
+                      type="text"
+                      className="form-control-input"
+                      value="Đã mua"
+                      readOnly
+                      disabled
+                      style={{ backgroundColor: "#f7f7f7", color: "#52525b", fontWeight: 600 }}
+                    />
+                    <span className="text-[11px] text-stone-500">
+                      Căn hộ chưa lập hộ nên sẽ ở trạng thái Đã mua; tự chuyển sang Đang sinh sống khi thêm chủ hộ vào ở.
+                    </span>
+                  </>
+                ) : (
+                  <select
+                    className="form-control-input"
+                    value={addOwnerForm.status}
+                    onChange={(e) =>
+                      setAddOwnerForm({
+                        ...addOwnerForm,
+                        status: e.target.value,
+                      })
+                    }
+                  >
+                    <option value="OWNER_NOT_OCCUPIED">Đã mua</option>
+                    <option value="OWNER_OCCUPIED">Đang sinh sống</option>
+                    <option value="RENTED">Cho thuê</option>
+                  </select>
+                )}
               </div>
             </div>
 

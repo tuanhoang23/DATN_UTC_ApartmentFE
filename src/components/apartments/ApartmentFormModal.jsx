@@ -143,7 +143,7 @@ export default function ApartmentFormModal({
                         onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                       >
                         <option value="AVAILABLE">Còn trống (Sẵn sàng)</option>
-                        <option value="OWNER_NOT_OCCUPIED">Đã mua chưa ở</option>
+                        <option value="OWNER_NOT_OCCUPIED">Đã mua</option>
                         <option value="OWNER_OCCUPIED">Đang sinh sống</option>
                         <option value="RENTED">Cho thuê</option>
                         <option value="MAINTENANCE">Đang sửa chữa / Bảo trì</option>

@@ -2,25 +2,25 @@ import axiosClient from "./axiosClient";
 
 const buildingApi = {
   // Lấy danh sách toàn bộ tòa nhà
-  getAll: () => axiosClient.get("/v1/building/getAll"),
+  getAll: () => axiosClient.get("/v1/buildings"),
 
-  create: (data) => axiosClient.post("/v1/building/add", data),
+  create: (data) => axiosClient.post("/v1/buildings", data),
 
-  update: (id, data) => axiosClient.put(`/v1/building/update/${id}`, data),
+  update: (id, data) => axiosClient.put(`/v1/buildings/${id}`, data),
 
-  delete: (id) => axiosClient.delete(`/v1/building/delete/${id}`),
+  delete: (id) => axiosClient.delete(`/v1/buildings/${id}`),
 
   getFloorsByBuildingId: (buildingId) =>
-    axiosClient.get(`/v1/floor/floor/by-building/${buildingId}`),
+    axiosClient.get(`/v1/floors/by-building/${buildingId}`),
 
-  getFloor: () => axiosClient.get("v1/floor/getAll"),
+  getFloor: () => axiosClient.get("/v1/floors"),
 
-  createFloor: (data) => axiosClient.post("/v1/floor/addone", data),
+  createFloor: (data) => axiosClient.post("/v1/floors", data),
 
-  updateFloor: (id, data) => axiosClient.put(`/v1/floor/update/${id}`, data),
+  updateFloor: (id, data) => axiosClient.put(`/v1/floors/${id}`, data),
 
 
-  deleteFloor: (id) => axiosClient.delete(`/v1/floor/delete/${id}`),
+  deleteFloor: (id) => axiosClient.delete(`/v1/floors/${id}`),
 };
 
 export default buildingApi;

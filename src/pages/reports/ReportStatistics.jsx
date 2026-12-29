@@ -19,6 +19,7 @@ import {
   Filter,
   RotateCcw,
   ChevronDown,
+  FileSpreadsheet,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import buildingApi from "../../api/buildingApi";
@@ -28,6 +29,7 @@ import invoiceApi from "../../api/invoiceApi";
 import maintenanceApi from "../../api/maintenanceApi";
 import facilityApi from "../../api/facilityApi";
 import vehicleApi, { calculateVehicleMonthlyFee } from "../../api/vehicleApi";
+import dashboardApi from "../../api/dashboardApi";
 
 const extractList = (res) => {
   const raw = res?.data;
@@ -78,6 +80,7 @@ const extractInvoicePeriod = (inv) => {
 
 export default function ReportStatistics() {
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [activeTab, setActiveTab] = useState("finance"); // "finance" | "apartments" | "operations"
   const [filterBuilding, setFilterBuilding] = useState("all");
   const [filterYear, setFilterYear] = useState("all");
@@ -525,58 +528,91 @@ export default function ReportStatistics() {
     };
   }, [filteredData, facilities]);
 
-  // Xuất file CSV báo cáo tổng hợp theo tòa nhà
-  const handleExportCSV = () => {
+  // Xuất file Excel (.xlsx) báo cáo tổng hợp theo đúng format xuất báo cáo hóa đơn (Apache POI)
+  const handleExportExcel = async () => {
     if (buildingBreakdown.length === 0) {
       toast.warning("Không có dữ liệu để xuất báo cáo!");
       return;
     }
 
-    const headers = [
-      "Tòa nhà",
-      "Tổng căn hộ",
-      "Đang ở",
-      "Còn trống",
-      "Bảo trì",
-      "Tỷ lệ lấp đầy (%)",
-      "Số cư dân",
-      "Số hóa đơn",
-      "Tổng phải thu (VNĐ)",
-      "Đã thu (VNĐ)",
-      "Còn nợ (VNĐ)",
-      "Tỷ lệ thu (%)",
-    ];
+    setExporting(true);
+    try {
+      const payload = buildingBreakdown.map((b) => {
+        const occ = b.totalApts > 0 ? Math.round((b.livingApts / b.totalApts) * 100) : 0;
+        const col = b.totalBilled > 0 ? Math.round((b.totalPaid / b.totalBilled) * 100) : 0;
+        return {
+          buildingName: b.buildingName,
+          totalApts: b.totalApts,
+          livingApts: b.livingApts,
+          emptyApts: b.emptyApts,
+          maintApts: b.maintApts,
+          occupancyRate: occ,
+          residentsCount: b.residentsCount,
+          invoiceCount: b.invoiceCount,
+          totalBilled: b.totalBilled,
+          totalPaid: b.totalPaid,
+          totalDebt: b.totalDebt,
+          collectionRate: col,
+        };
+      });
 
-    const rows = buildingBreakdown.map((b) => {
-      const occ = b.totalApts > 0 ? Math.round((b.livingApts / b.totalApts) * 100) : 0;
-      const col = b.totalBilled > 0 ? Math.round((b.totalPaid / b.totalBilled) * 100) : 0;
-      return [
-        `"${b.buildingName}"`,
-        b.totalApts,
-        b.livingApts,
-        b.emptyApts,
-        b.maintApts,
-        occ,
-        b.residentsCount,
-        b.invoiceCount,
-        b.totalBilled,
-        b.totalPaid,
-        b.totalDebt,
-        col,
-      ].join(",");
-    });
+      const res = await dashboardApi.exportExcel(payload);
 
-    const csvContent = "\uFEFF" + [headers.join(","), ...rows].join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute("download", `Bao_cao_thong_ke_SmartApartment_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    toast.success("Đã xuất báo cáo thống kê định dạng CSV!");
+      if (!res || !res.data) {
+        toast.error("Không nhận được dữ liệu file Excel từ máy chủ!");
+        return;
+      }
+
+      if (
+        res.data.type === "application/json" ||
+        (res.data.type && res.data.type.includes("json"))
+      ) {
+        const text = await res.data.text();
+        try {
+          const errObj = JSON.parse(text);
+          toast.error(errObj.message || "Lỗi từ máy chủ khi xuất file Excel!");
+        } catch {
+          toast.error("Lỗi từ máy chủ khi xuất file Excel!");
+        }
+        return;
+      }
+
+      const blob = new Blob([res.data], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute(
+        "download",
+        `Bao_Cao_Thong_Ke_${new Date().toISOString().substring(0, 10)}.xlsx`
+      );
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+      toast.success("Xuất file Excel báo cáo thống kê thành công!");
+    } catch (err) {
+      console.error("Lỗi xuất file Excel báo cáo thống kê:", err);
+      if (err.response?.data instanceof Blob) {
+        try {
+          const text = await err.response.data.text();
+          const errObj = JSON.parse(text);
+          toast.error(
+            errObj.message || "Không thể xuất file Excel. Vui lòng kiểm tra lại Backend!"
+          );
+          return;
+        } catch {
+          // Bỏ qua nếu response lỗi không phải JSON
+        }
+      }
+      toast.error(
+        err.response?.data?.message ||
+          "Không thể xuất file Excel báo cáo thống kê! Vui lòng kiểm tra Backend đã được restart chưa."
+      );
+    } finally {
+      setExporting(false);
+    }
   };
 
   const maxMonthlyVal = useMemo(() => {
@@ -623,10 +659,22 @@ export default function ReportStatistics() {
           </button> */}
           <button
             type="button"
-            className="btn-brand-primary"
-            onClick={handleExportCSV}
+            className="btn-secondary"
+            onClick={handleExportExcel}
+            disabled={exporting}
+            style={{
+              backgroundColor: "#f0fdf4",
+              borderColor: "#86efac",
+              color: "#15803d",
+              fontWeight: 600,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+            }}
+            title="Xuất báo cáo thống kê tổng hợp ra file Excel (.xlsx)"
           >
-            <Download size={14} /> Xuất File Excel
+            <FileSpreadsheet size={15} className={exporting ? "animate-pulse" : ""} />
+            {exporting ? "Đang xuất..." : "Xuất Excel"}
           </button>
         </div>
       </div>

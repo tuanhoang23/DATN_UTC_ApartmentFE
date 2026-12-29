@@ -29,7 +29,7 @@ export default function ResidentApartmentsView({
   const formatAptStatusText = (apt) => {
     if (apt.status === "OWNER_OCCUPIED") return "Đang sinh sống";
     if (apt.status === "RENTED") return apt.isLivingHere ? "Đang thuê ở" : "Đang cho thuê";
-    if (apt.status === "OWNER_NOT_OCCUPIED") return "Đã mua chưa ở";
+    if (apt.status === "OWNER_NOT_OCCUPIED") return "Đã mua";
     return apt.status || "--";
   };
 

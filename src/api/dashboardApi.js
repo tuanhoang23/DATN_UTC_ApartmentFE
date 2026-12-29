@@ -5,6 +5,12 @@ export const dashboardApi = {
   getOverview: () => {
     return axiosClient.get("/v1/dashboard/overview");
   },
+  // Xuất file Excel báo cáo thống kê tổng hợp theo format chuẩn Apache POI (.xlsx)
+  exportExcel: (rows) => {
+    return axiosClient.post("/v1/dashboard/export/excel", rows, {
+      responseType: "blob",
+    });
+  },
 };
 
 export default dashboardApi;

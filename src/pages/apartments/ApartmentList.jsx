@@ -82,7 +82,7 @@ function ApartmentList() {
     nationalId: "",
     email: "",
     ownershipDate: new Date().toISOString().substring(0, 10),
-    status: "AVAILEB",
+    status: "OWNER_NOT_OCCUPIED",
     notes: "",
   });
   const [submittingAddOwner, setSubmittingAddOwner] = useState(false);
@@ -189,7 +189,7 @@ function ApartmentList() {
 
       // Chuẩn hóa và đồng bộ trạng thái thực tế:
       // Nếu căn hộ có 0 thành viên cư trú (memberCount === 0):
-      // - Nếu ĐÃ CÓ CHỦ SỞ HỮU (ownerName / ownerId): Trạng thái chuẩn là OWNER_NOT_OCCUPIED (Đã mua chưa ở - màu tím).
+      // - Nếu ĐÃ CÓ CHỦ SỞ HỮU (ownerName / ownerId): Trạng thái chuẩn là OWNER_NOT_OCCUPIED (Đã mua - màu tím).
       // - Nếu CHƯA CÓ CHỦ SỞ HỮU: Trạng thái chuẩn là AVAILABLE (Còn trống - màu đỏ).
       const normalizedItems = items.map((apt) => {
         const count = Number(apt.memberCount || 0);
@@ -594,6 +594,7 @@ const handleDelete = async (item) => {
 
   // Mở modal Thêm Chủ Sở Hữu
   const handleOpenAddOwner = (item) => {
+    const hasMembers = Number(item?.memberCount || 0) > 0;
     setSelectedApartmentForOwner(item);
     setAddOwnerForm({
       ownerName: "",
@@ -601,7 +602,7 @@ const handleDelete = async (item) => {
       nationalId: "",
       email: "",
       ownershipDate: new Date().toISOString().substring(0, 10),
-      status: "OWNER_OCCUPIED",
+      status: hasMembers ? (item?.status || "OWNER_OCCUPIED") : "OWNER_NOT_OCCUPIED",
       notes: "",
     });
     setResidentSearchKeyword("");
@@ -658,6 +659,7 @@ const handleDelete = async (item) => {
 
   // Mở modal Đổi Chủ Sở Hữu
   const handleOpenChangeOwner = (item) => {
+    const hasMembers = Number(item?.memberCount || 0) > 0;
     setSelectedApartmentForChange(item);
     setChangeOwnerForm({
       newOwnerName: "",
@@ -665,7 +667,11 @@ const handleDelete = async (item) => {
       nationalId: "",
       email: "",
       transferDate: new Date().toISOString().substring(0, 10),
-      status: "OWNER_OCCUPIED",
+      status: hasMembers
+        ? item?.status === "RENTED"
+          ? "RENTED"
+          : "OWNER_OCCUPIED"
+        : "OWNER_NOT_OCCUPIED",
       transferReason: "",
     });
     setResidentSearchKeyword("");
@@ -696,6 +702,7 @@ const handleSubmitChangeOwner = async (e) => {
     const payload = {
       apartmentId: Number(selectedApartmentForChange.id),
       newResidentId: Number(selectedResidentInfo.id),
+      status: changeOwnerForm.status,
     };
 
     await apartmentApi.changeOwner(payload);
@@ -809,6 +816,7 @@ const handleSubmitChangeOwner = async (e) => {
             : apt
         )
       );
+      await loadApartments();
 
       toast.success(
         `Thêm thành viên ${payload.fullName} vào căn hộ ${
@@ -855,7 +863,7 @@ const handleSubmitChangeOwner = async (e) => {
       case "OWNER_OCCUPIED":
         return <span className="status-pill success">Đang sinh sống</span>;
       case "OWNER_NOT_OCCUPIED":
-        return <span className="status-pill purple">Đã mua chưa ở</span>;
+        return <span className="status-pill purple">Đã mua</span>;
       
       default:
         return <span className="status-pill">{status || "Chưa xác định"}</span>;
@@ -968,7 +976,7 @@ const handleSubmitChangeOwner = async (e) => {
             >
               <option value="all">Tất cả trạng thái</option>
               <option value="AVAILABLE">Còn trống</option>
-              <option value="OWNER_NOT_OCCUPIED">Đã mua chưa ở</option>
+              <option value="OWNER_NOT_OCCUPIED">Đã mua</option>
               <option value="OWNER_OCCUPIED">Đang sinh sống</option>
               <option value="RENTED">Cho thuê</option>
               <option value="MAINTENANCE">Đang bảo trì</option>

@@ -8,6 +8,7 @@ export const getStoredToken = () => {
 export const clearAuthSession = () => {
   localStorage.removeItem("token");
   localStorage.removeItem("user");
+  localStorage.removeItem("mustChangePassword");
 };
 
 /**

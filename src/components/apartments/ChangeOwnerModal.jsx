@@ -345,7 +345,7 @@ export default function ChangeOwnerModal({
                   }
                 >
                   <option value="OWNER_OCCUPIED">Đang sinh sống</option>
-                  <option value="OWNER_NOT_OCCUPIED">Đã mua chưa ở</option>
+                  <option value="OWNER_NOT_OCCUPIED">Đã mua</option>
                   <option value="RENTED">Cho thuê</option>
                 </select>
               </div>

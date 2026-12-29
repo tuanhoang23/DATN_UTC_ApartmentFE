@@ -16,12 +16,15 @@ import {
   Check,
   ShieldCheck,
   FileSpreadsheet,
+  Layers,
+  BellRing,
 } from "lucide-react";
 import ApartmentPagination from "../../components/common/Pagination";
 import InvoiceDetailModal from "../../components/finance/InvoiceDetailModal";
 import InvoiceFormModal from "../../components/finance/InvoiceFormModal";
 import InvoiceDeleteModal from "../../components/finance/InvoiceDeleteModal";
 import ConfirmPaymentModal from "../../components/finance/ConfirmPaymentModal";
+import BatchInvoiceModal from "../../components/finance/BatchInvoiceModal";
 import invoiceApi from "../../api/invoiceApi";
 import apartmentApi from "../../api/apartmentApi";
 import buildingApi from "../../api/buildingApi";
@@ -76,6 +79,10 @@ function InvoiceList() {
   const [qrModalData, setQrModalData] = useState(null);
   const [copiedField, setCopiedField] = useState(null);
   const [exporting, setExporting] = useState(false);
+  const [sendingReminders, setSendingReminders] = useState(false);
+
+  // Modal Lập hóa đơn hàng loạt
+  const [showBatchModal, setShowBatchModal] = useState(false);
 
   // Thống kê nhanh danh sách hóa đơn
   const stats = useMemo(() => {
@@ -118,16 +125,62 @@ function InvoiceList() {
         : raw?.result || raw?.data || raw?.content || [];
       setInvoices(list);
       setCurrentPage(0);
+      return list;
     } catch (error) {
       console.error("Lỗi khi tải hóa đơn:", error);
       toast.error(
         error.response?.data?.message || "Không thể tải danh sách hóa đơn"
       );
       setInvoices([]);
+      return [];
     } finally {
       setLoading(false);
     }
   }, []);
+
+  // Cập nhật lại số tiền hóa đơn sau khi thêm/hủy chi phí phát sinh trong chi tiết hóa đơn
+  const handleExtraFeeChanged = useCallback(
+    async (invoiceId, deltaAmount = 0) => {
+      if (invoiceId && deltaAmount !== 0) {
+        setSelectedInvoice((prev) => {
+          if (!prev || prev.id !== invoiceId) return prev;
+          const nextOther = Math.max(0, Number(prev.otherFee ?? 0) + Number(deltaAmount || 0));
+          const service = Number(prev.serviceFee ?? prev.managementFee ?? 0);
+          const parking = Number(prev.parkingFee ?? prev.vehicleFee ?? 0);
+          const facility = Number(prev.facilityFee ?? 0);
+          return {
+            ...prev,
+            otherFee: nextOther,
+            totalAmount: service + parking + facility + nextOther,
+          };
+        });
+      }
+
+      const updatedList = await fetchInvoices();
+      if (invoiceId) {
+        const fresh = updatedList.find((inv) => inv.id === invoiceId);
+        if (fresh) {
+          setSelectedInvoice((prev) =>
+            prev && prev.id === invoiceId
+              ? {
+                  ...prev,
+                  ...fresh,
+                  apartmentCode: prev.apartmentCode || fresh.apartmentCode,
+                  buildingName: prev.buildingName || fresh.buildingName,
+                  residentName: prev.residentName || fresh.residentName,
+                  managementFee: Number(fresh.serviceFee ?? prev.managementFee ?? 0),
+                  vehicleFee: Number(fresh.parkingFee ?? prev.vehicleFee ?? 0),
+                  facilityFee: Number(fresh.facilityFee ?? prev.facilityFee ?? 0),
+                  otherFee: Number(fresh.otherFee ?? 0),
+                  month: prev.month,
+                }
+              : prev
+          );
+        }
+      }
+    },
+    [fetchInvoices]
+  );
 
   const fetchApartments = useCallback(async () => {
     try {
@@ -369,6 +422,28 @@ function InvoiceList() {
     }
   };
 
+  // Quét hóa đơn quá hạn (+100k/ngày) & gửi thông báo nhắc hạn / quá hạn cho cư dân
+  const handleProcessOverdueReminders = async () => {
+    try {
+      setSendingReminders(true);
+      const res = await invoiceApi.processOverdueReminders();
+      const summary = res?.data?.data || res?.data || {};
+      const overdueCount = Number(summary.overdueCount || 0);
+      const overdueSent = Number(summary.overdueNotificationsSent || 0);
+      const dueSoonSent = Number(summary.dueSoonNotificationsSent || 0);
+      toast.success(
+        `Đã kiểm tra ${overdueCount} HĐ quá hạn (+100k/ngày) • Gửi ${dueSoonSent} cảnh báo sắp đến hạn & ${overdueSent} thông báo quá hạn!`
+      );
+      await fetchInvoices();
+    } catch (error) {
+      toast.error(
+        error?.response?.data?.message || "Không thể gửi thông báo nhắc hạn hóa đơn!"
+      );
+    } finally {
+      setSendingReminders(false);
+    }
+  };
+
   // Mở modal xác nhận thu phí / đối soát thanh toán
   const handleMarkAsPaid = (inv) => {
     setPaymentModalTarget(inv);
@@ -495,7 +570,9 @@ function InvoiceList() {
               "Không thể xuất file Excel. Vui lòng kiểm tra lại Backend!"
           );
           return;
-        } catch {}
+        } catch {
+          // Bỏ qua nếu response lỗi không phải JSON
+        }
       }
       toast.error(
         err.response?.data?.message ||
@@ -554,6 +631,25 @@ function InvoiceList() {
           <button
             type="button"
             className="btn-secondary"
+            onClick={handleProcessOverdueReminders}
+            disabled={sendingReminders}
+            style={{
+              backgroundColor: "#fffbeb",
+              borderColor: "#fcd34d",
+              color: "#b45309",
+              fontWeight: 600,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+            }}
+            title="Cập nhật phí phạt quá hạn (100.000đ/ngày) và gửi thông báo sắp đến hạn / quá hạn cho cư dân"
+          >
+            <BellRing size={14} className={sendingReminders ? "animate-pulse" : ""} />
+            {sendingReminders ? "Đang gửi..." : "Nhắc Hạn"}
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
             onClick={() => {
               setLoading(true);
               fetchInvoices();
@@ -564,6 +660,14 @@ function InvoiceList() {
           >
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Làm
             Mới
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => setShowBatchModal(true)}
+            title="Tự động lập hóa đơn tháng cho toàn bộ căn hộ hoặc theo từng tòa nhà"
+          >
+            <Layers size={14} /> Lập Hóa Đơn Tháng
           </button>
           <button
             type="button"
@@ -945,6 +1049,7 @@ function InvoiceList() {
         onMarkAsPaid={handleMarkAsPaid}
         getStatusBadge={renderStatusBadge}
         onShowPaymentQR={handleShowPaymentQR}
+        onExtraFeeChanged={handleExtraFeeChanged}
       />
 
       {/* ================= MODAL LẬP / SỬA HÓA ĐƠN ================= */}
@@ -958,6 +1063,17 @@ function InvoiceList() {
         buildings={displayBuildings}
         apartments={apartments}
         submitting={submitting}
+      />
+
+      {/* ================= MODAL LẬP HÓA ĐƠN HÀNG LOẠT ================= */}
+      <BatchInvoiceModal
+        show={showBatchModal}
+        onClose={() => setShowBatchModal(false)}
+        buildings={buildings}
+        apartments={apartments}
+        onCompleted={() => {
+          fetchInvoices();
+        }}
       />
 
       {/* ================= MODAL XÁC NHẬN XÓA ================= */}

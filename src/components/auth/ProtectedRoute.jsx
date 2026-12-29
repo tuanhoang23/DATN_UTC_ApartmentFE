@@ -25,7 +25,6 @@ export default function ProtectedRoute({ allowedRoles = [] }) {
 
     if (!hasPermission) {
       toast.warning("Bạn không có quyền truy cập vào trang này!");
-      // Chuyển hướng theo đúng role của họ
       if (userRole === "ADMIN") {
         return <Navigate to="/admin" replace />;
       } else if (userRole === "RESIDENT") {
@@ -34,6 +33,16 @@ export default function ProtectedRoute({ allowedRoles = [] }) {
         return <Navigate to="/security" replace />;
       }
       return <Navigate to="/login" replace />;
+    }
+  }
+  // đổi mk lần đầu 
+  const mustChangePassword = localStorage.getItem("mustChangePassword") === "true";
+  if (mustChangePassword && !location.pathname.endsWith("/profile")) {
+    if (userRole === "RESIDENT") {
+      return <Navigate to="/resident/profile" replace />;
+    }
+    if (userRole === "SECURITY") {
+      return <Navigate to="/security/profile" replace />;
     }
   }
 
